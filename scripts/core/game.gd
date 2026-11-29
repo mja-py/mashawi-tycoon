@@ -694,15 +694,46 @@ func buy_pack(ingredient: String, pack_index: int) -> bool:
 ## the quote is read-only and the whole purchase succeeds or nothing is bought.
 ## With a cold box it buys ahead where that is cheaper over two days (supply_plan), never
 ## past the cash left after today's rent and wages.
-## {cost, orders [[ingredient, pack index, count]], customers, portions, ahead, saving}.
+## When the full quote costs more than that cash, it quotes the largest even share of every
+## ingredient's need that fits (`partial` true, `share` 0..1), so a player short of cash
+## after a purchase (a new station and dish) can still open with what they can afford.
+## {cost, orders [[ingredient, pack index, count]], customers, portions, ahead, saving, partial, share}.
 func daily_stock_plan() -> Dictionary:
 	var ctx := sim_context()
 	ctx["weather"] = forecast
 	var est := Economy.throughput_estimate(ctx)
-	var plan := supply_plan(stock_needs(ctx, est), stock_budget())
+	var needs := stock_needs(ctx, est)
+	var budget := stock_budget()
+	var plan := supply_plan(needs, budget)
+	plan["partial"] = false
+	plan["share"] = 1.0
+	if float(plan["cost"]) > budget:
+		plan = _affordable_stock(needs, budget)
 	plan["customers"] = int(round(float(est["served"])))
 	plan["portions"] = int(round(float(est["portions"])))
 	return plan
+
+## The largest share of `needs` (the same fraction of every ingredient) whose whole packs fit
+## `budget`; an empty plan when not even the smallest share does.
+func _affordable_stock(needs: Dictionary, budget: float) -> Dictionary:
+	var best := {"cost": 0.0, "orders": [], "ahead": false, "saving": 0.0, "partial": true, "share": 0.0}
+	var lo := 0.0
+	var hi := 1.0
+	for i in range(14):
+		var mid := (lo + hi) / 2.0
+		var part := {}
+		for ing in needs:
+			part[ing] = int(floor(int(needs[ing]) * mid))
+		var p := supply_plan(part, budget)
+		if float(p["cost"]) <= budget:
+			lo = mid
+			if float(p["cost"]) > 0.0:
+				best = p
+				best["partial"] = true
+				best["share"] = mid
+		else:
+			hi = mid
+	return best
 
 ## Cash Stock today may spend: what is left after today's rent and wages.
 func stock_budget() -> float:
@@ -874,7 +905,7 @@ func stock_for_today() -> bool:
 		var qty := int(pack[0]) * int(order[2])
 		avg_cost[ing] = (have * ingredient_cost(ing) + float(pack[1]) * int(order[2])) / float(have + qty)
 		inventory[ing] = have + qty
-	notify.emit(tr("ui.stock_done"), "good")
+	notify.emit(tr("ui.stock_done_partial") if bool(plan["partial"]) else tr("ui.stock_done"), "good")
 	changed.emit()
 	return true
 

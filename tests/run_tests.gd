@@ -971,7 +971,21 @@ func _test_daily_stock(game) -> void:
 	game.location = "creek"
 	plan = game.daily_stock_plan()
 	game.money = float(plan["cost"]) + float(game.loc()["rent"]) - 1.0
-	check(not game.stock_for_today(), "daily stock keeps rent aside")
+	var short_plan: Dictionary = game.daily_stock_plan()
+	check(bool(short_plan["partial"]) and float(short_plan["cost"]) <= game.stock_budget(), "a short till quotes a partial stock that fits")
+	check(game.stock_for_today() and game.money >= float(game.loc()["rent"]) - 0.001 and game.food_on_sale(), "a partial stock keeps rent aside and still opens the stand")
+	# the play-through bug: buying the fryer and fries leaves too little for the whole quote
+	game.new_game()
+	game.rig["stage"] = "stall"
+	game.money = 5000.0
+	check(game.buy_station_level("fryer") and game.unlock_item("fries"), "fryer and fries bought")
+	game.inventory = {}
+	game.money = 120.0
+	game.weather = game.forecast
+	var full_cost := float(game.supply_plan(game.stock_needs(game.sim_context(), Economy.throughput_estimate(game.sim_context())))["cost"])
+	plan = game.daily_stock_plan()
+	check(full_cost > 120.0 and bool(plan["partial"]) and float(plan["cost"]) > 0.0 and float(plan["cost"]) <= 120.0, "after the fryer and fries a short till still gets a Stock today quote (%.0f of %.0f)" % [float(plan["cost"]), full_cost])
+	check(game.stock_for_today() and game.money >= 0.0 and game.food_on_sale(), "the partial stock opens the stand with what the till allows")
 	game.new_game()
 	game.plot()["stage"] = "flagship"
 	for id in Data.STATIONS:
@@ -1795,7 +1809,9 @@ func _test_wages(game) -> void:
 		game.inventory[ing] = 0
 	var cost := float(game.daily_stock_plan()["cost"])
 	game.money = rent + bill4 + cost - 1.0
-	check(cost > 0.0 and not game.stock_for_today(), "Stock today will not spend the rent and wages")
+	check(cost > 0.0 and game.stock_for_today() and game.money >= rent + bill4 - 0.001, "Stock today will not spend the rent and wages (a short till buys a partial stock)")
+	for ing in Data.INGREDIENTS:
+		game.inventory[ing] = 0
 	game.money = rent + bill4 + cost + 1.0
 	check(game.stock_for_today() and game.money < rent + bill4 + 2.0, "Stock today buys when rent and wages stay covered")
 	game.persist = was_persistent

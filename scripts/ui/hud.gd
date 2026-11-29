@@ -2311,9 +2311,13 @@ func _needed_ingredients() -> Array:
 func _fill_supplies() -> void:
 	var plan := Game.daily_stock_plan()
 	var cost := float(plan["cost"])
-	stock_button.text = tr("ui.stock_today") % Loc.money(cost) if cost > 0.0 else tr("ui.stock_ready")
-	stock_button.disabled = cost <= 0.0 or cost > maxf(0.0, Game.money - float(Game.loc()["rent"]) - Game.daily_wages())
-	stock_button.tooltip_text = tr("ui.stock_hint")
+	var partial := bool(plan.get("partial", false))
+	if cost > 0.0:
+		stock_button.text = tr("ui.stock_partial" if partial else "ui.stock_today") % Loc.money(cost)
+	else:
+		stock_button.text = tr("ui.stock_short") if partial else tr("ui.stock_ready")
+	stock_button.disabled = cost <= 0.0 or cost > Game.stock_budget()
+	stock_button.tooltip_text = tr("ui.stock_hint_partial" if partial else "ui.stock_hint")
 	if not _prep_detail.is_empty():
 		_prep_back()
 		_supply_outlook()

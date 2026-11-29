@@ -469,6 +469,10 @@ ui.stock_today,Stock today · %s,مؤن اليوم · %s
 ui.stock_ready,Stocked for today,مؤن اليوم جاهزة
 ui.stock_hint,Top up for the forecast crowd with a small buffer. Uses your current stock and keeps rent and wages aside.,تكملة المؤن حسب الزبائن المتوقعين مع احتياط بسيط. تراعي مخزونك وتحتفظ بالإيجار والأجور.
 ui.stock_done,Fresh supplies ready. Open your stand!,المؤن الطازجة جاهزة. افتح محلك!
+ui.stock_partial,Stock what cash allows · %s,مؤن على قدر المال · %s
+ui.stock_short,Not enough cash for stock,المال لا يكفي للمؤن
+ui.stock_hint_partial,"Your cash after rent and wages does not cover the whole forecast, so this buys the same share of every ingredient. Sell today and top up tomorrow.","المال بعد الإيجار والأجور لا يكفي لكل الزبائن المتوقعين، فهذا يشتري نفس النسبة من كل مكوّن. بِع اليوم وكمّل المؤن بكرة."
+ui.stock_done_partial,"Stocked what your cash covers. Sell well, then top up tomorrow.","اشترينا المؤن على قدر مالك. بِع زين وكمّل بكرة."
 ui.m_back,All dishes,كل الأطباق
 ui.m_serving,On the menu,نقدّمه اليوم
 ui.m_resting,Off the menu,خارج القائمة اليوم
