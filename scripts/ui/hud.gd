@@ -953,6 +953,11 @@ func _refresh_advisor_strip() -> void:
 		return
 	# Advisor.headline() remembers its answer until the stand, menu, money or day changes.
 	var tip := Advisor.headline()
+	var lesson := String(tip.get("lesson", ""))
+	if lesson != "" and not (Game.tutorial["lessons"] as Dictionary).has(lesson):
+		# the mentor's milestone lesson leads today's strip, then gives way to the usual advice
+		Game.tutorial["lessons"][lesson] = Game.day
+		Game.save()
 	_advisor_words.text = String(tip.get("text", ""))
 	_advisor_face.texture = Icons.mood_icon(String(tip.get("mood", "ok")))
 	var appearing := not advisor_strip.visible

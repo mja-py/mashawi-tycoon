@@ -49,6 +49,7 @@ func _ready() -> void:
 	_test_promotions(game)
 	_test_advisor(game)
 	_test_advisor_variety(game)
+	_test_advisor_lessons(game)
 	_test_feedback_ui()
 	_test_release3_strings()
 	_test_fame_levels(game)
@@ -2609,3 +2610,69 @@ func _test_traffic() -> void:
 	check(is_equal_approx(fast.speed, fast.cruise) and quickest <= Car.ACCEL + 0.01,
 		"with the road clear it accelerates back to its own speed (%.2f, at most %.2f a second)" % [fast.speed, quickest])
 	road.queue_free()
+
+## After the first-day lessons the mentor keeps teaching at each milestone (one lesson a day
+## in the planning strip), the advice never asks for money the till does not have, and a
+## "save up" line names the real price and the days of trading, not a sum with the reserve in it.
+func _test_advisor_lessons(game) -> void:
+	var placeholder := RegEx.create_from_string("%[+]?[.0-9]*[dsf]")
+	game.new_game()
+	game.tutorial["completed"] = true
+	game.tutorial["active"] = false
+	check(Advisor._lesson_insights().is_empty(), "no milestone lesson on a fresh cart")
+	game.set_popularity(Economy.fame_floor(1))
+	var l := Advisor._lesson_insights()
+	check(l.size() == 1 and String(l[0].get("lesson", "")) == "fame" and String(Advisor.headline().get("lesson", "")) == "fame",
+		"the first fame level brings the fame lesson, and it leads the strip")
+	check(placeholder.search(String(l[0]["text"])) == null and String(l[0]["text"]).contains(game.fame_name(1)), "the fame lesson is a finished sentence naming the level")
+	game.tutorial["lessons"]["fame"] = game.day
+	check(String(Advisor.headline().get("lesson", "")) == "fame", "a lesson stays up for the rest of the day it first showed")
+	game.day += 1
+	check(Advisor._lesson_insights().is_empty() or String(Advisor._lesson_insights()[0]["lesson"]) != "fame", "the next day it gives way")
+	game.tutorial["active"] = true
+	check(Advisor._lesson_insights().is_empty(), "no milestone lessons while the first-day lessons run")
+	game.tutorial["active"] = false
+	# the stall lesson waits for the cash, with the reserve kept
+	game.money = 1000.0
+	check(not Advisor._lesson_insights().any(func(it): return it["lesson"] == "grow"), "the stall lesson waits until the stall is affordable")
+	game.money = 6000.0
+	var grow := Advisor._lesson_insights()
+	check(grow.size() == 1 and grow[0]["lesson"] == "grow" and grow[0]["panel"] == "build" and grow[0]["detail"] == "stage", "an affordable stall brings the grow lesson, pointing at Build")
+	# each milestone has its lesson, all of them finished sentences in both languages
+	var seen := {}
+	for id in Advisor.LESSONS:
+		seen[id] = 1
+	game.rig["stage"] = "truck"
+	for id in Advisor.LESSONS:
+		var one: Dictionary = {}
+		var was: Dictionary = game.tutorial["lessons"]
+		game.tutorial["lessons"] = seen.duplicate()
+		game.tutorial["lessons"].erase(id)
+		var got := Advisor._lesson_insights()
+		if not got.is_empty():
+			one = got[0]
+		game.tutorial["lessons"] = was
+		if id in ["wages", "fixed", "places"]:
+			check(not one.is_empty() and one["lesson"] == id, "a truck owner gets the '%s' lesson" % id)
+		if not one.is_empty():
+			check(placeholder.search(String(one["text"])) == null, "lesson '%s' is a finished sentence (%s)" % [id, one["text"]])
+	game.rig["stage"] = "cart"
+	# lessons survive a save
+	game.tutorial["lessons"] = {"fame": 3, "grow": 9, "bogus": 2}
+	var kept := GuideJourney.clean(game.tutorial)
+	check(kept["lessons"] == {"fame": 3, "grow": 9}, "the lessons shown are saved; unknown ones are dropped")
+	# short cash: one plain line, and the save line names the price, not a sum with the reserve
+	game.new_game()
+	game.tutorial["completed"] = true
+	game.inventory = {}
+	game.money = 60.0
+	check(Advisor._short_cash_insights().size() == 1, "a till short of the stock quote gets the short-cash line")
+	game.money = 3000.0
+	check(Advisor._short_cash_insights().is_empty(), "no short-cash line when the stock is covered")
+	game.money = 300.0
+	for it in Advisor.for_prep():
+		if String(it["id"]).begins_with("save"):
+			check(not String(it["text"]).contains("more to go"), "a save line names the price and the days, not a reserve sum (%s)" % it["text"])
+		if String(it["id"]).begins_with("buy"):
+			check(false, "a 300 AED till is not told to buy something now (%s)" % it["text"])
+	game.new_game()

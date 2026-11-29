@@ -4,7 +4,7 @@ extends RefCounted
 const STEPS := ["welcome", "menu", "dish", "recipe", "price", "supplies", "stock", "open", "order", "sale", "finish", "report", "upgrade", "campaign", "goals", "graduate"]
 
 static func fresh() -> Dictionary:
-	return {"active": false, "step": 0, "done": false, "completed": false, "started_day": 1, "price": 0.0, "level": 0, "claimed": 0, "station": "counter"}
+	return {"active": false, "step": 0, "done": false, "completed": false, "started_day": 1, "price": 0.0, "level": 0, "claimed": 0, "station": "counter", "lessons": {}}
 
 static func station_for(report: Dictionary) -> String:
 	var bottleneck: String = report.get("bottleneck", "counter")
@@ -30,6 +30,13 @@ static func clean(value: Variant) -> Dictionary:
 	# The advisor may point the upgrade lesson at any station of the stand.
 	if station is String and (Data.STATIONS.has(station) or station == "seating"):
 		out["station"] = station
+	# milestone lessons the advisor strip has shown: {lesson id: the day it first showed}
+	var lessons: Variant = value.get("lessons", {})
+	if lessons is Dictionary:
+		for id in lessons:
+			var d: Variant = lessons[id]
+			if id is String and Advisor.LESSONS.has(id) and (d is int or d is float) and is_finite(float(d)):
+				out["lessons"][id] = clampi(int(d), 1, 100000)
 	if out["completed"]:
 		out["active"] = false
 	return out

@@ -624,6 +624,7 @@ coach.graduate.title,Your next day is yours,اليوم الياي لك
 coach.graduate.say,"You’ve practised the full loop. Restock, change one thing, then compare the next report. Find me in How to play whenever you need me.",تدرّبت على دورة اللعب كاملة. موّن، غيّر شي واحد وقارن التقرير الياي. تلقاني في «كيف ألعب» متى ما احتجتني.
 coach.graduate.done,Let’s make this little grill a Dubai favourite.,نخلّي شوايتنا من الأماكن المفضلة في دبي.
 coach.upgrade.attract,"Quiet street? Inspect Signage to attract passers. Buy if the budget allows, or save for later.",الممشى هادي؟ شوف اللوحة عشان تجذب المارة. اشترِ إذا الميزانية تسمح أو خلّها لبعدين.
+coach.upgrade.wait,"%s costs %s, more than you can spare after stock, rent and wages. Tap Save for later; a good day or two will cover it.","%s سعره %s، أكثر من اللي يزيد عنك بعد المؤن والإيجار والرواتب. اضغط «أوفّر له بعدين»؛ يوم أو يومين زينين بيغطّونه."
 coach.upgrade.attract_done,"When guests are scarce, visibility helps more than extra cooking capacity. Check whether the next day brings more orders.",يوم الزبائن قليلين، الظهور يفيد أكثر من زيادة معدات الطبخ. راقب إذا الطلبات تزيد اليوم الياي.
 coach.price.fahidi,Try + or − once. Keep Al Seef prices accessible for local shoppers.,جرّب + أو − مرة. خلّ أسعار السيف مناسبة للمتسوقين وأهل المنطقة.
 coach.price.creek,Try + or − once. Creek families look for good value; check the ingredient cost before raising prices.,جرّب + أو − مرة. عائلات الخور تدور القيمة؛ قارن تكلفة المكونات قبل ترفع السعر.
@@ -693,7 +694,17 @@ adv.buy,Best buy now: %s. About +%s a day; it pays for itself in %d days.,أحس
 adv.buy_1,Best buy now: %s. About +%s a day; it pays for itself in a day.,أحسن شراء الحين: %s. تقريبًا +%s في اليوم؛ يرجّع سعره في يوم.
 adv.buy_goal,"Best buy now: %s. Your next goal pays %s back for it, and it earns about +%s a day.",أحسن شراء الحين: %s. هدفك الياي يرجّع لك %s منه، ويربّحك تقريبًا +%s في اليوم.
 adv.buy_goal_only,Best buy now: %s. Your next goal pays %s back for it.,أحسن شراء الحين: %s. هدفك الياي يرجّع لك %s منه.
-adv.save,"Worth saving for: %s. %s more to go, then about +%s a day.",يستاهل التوفير: %s. باقي %s، وبعدها تقريبًا +%s في اليوم.
+adv.save_days,"Save up for %s (%s). About %d more days of trading, keeping enough for stock and rent; then it earns about +%s a day.","وفّر حق %s (%s). تقريبًا %d أيام شغل بعد، مع إنك تخلّي حق المؤن والإيجار؛ وبعدها يربّحك تقريبًا +%s في اليوم."
+adv.save_day,"Save up for %s (%s). One more good day, keeping enough for stock and rent; then it earns about +%s a day.","وفّر حق %s (%s). يوم زين واحد بعد، مع إنك تخلّي حق المؤن والإيجار؛ وبعدها يربّحك تقريبًا +%s في اليوم."
+adv.save_later,"Save up for %s (%s) once the stand earns steadily; then it earns about +%s a day.","وفّر حق %s (%s) لين يصير المحل يربح بانتظام؛ وبعدها يربّحك تقريبًا +%s في اليوم."
+adv.short_cash,Cash is short: Stock today buys only what the till allows. Hold off on purchases until a good day refills it.,المال قليل اليوم: «مؤن اليوم» يشتري على قدر اللي في الدرج بس. أجّل المشتريات لين يوم زين يعبّيه.
+adv.lesson.fame,You are now %s! Fame brings more passers-by and opens new places and stands. Green faces build it; long waits cost it.,صرت الحين %s! الشهرة توقّف مارة أكثر وتفتح لك أماكن جديدة ومحلات أكبر. الوجوه الخضرا تبنيها، والطابور البطيء والأكل الخلصان ينقّصها.
+adv.lesson.grow,"A %s is within reach (%s): a longer line, a bit higher prices and room for kit like the fryer. It goes where you go.",تقدر الحين تشتري %s (%s). ياخذ طابور أطول، يقدر يبيع أغلى شوي، وفيه مكان لمعدات جديدة مثل القلاية. ويروح وياك لكل مكان.
+adv.lesson.places,%s and other busy streets are open to you. They sell more but charge rent every day: compare them in Place.,%s وشوارع ثانية أزحم صارت مفتوحة لك. تبيع أكثر بس عليها إيجار كل يوم. قارنها في «الموقع» قبل لا تنتقل.
+adv.lesson.wages,Your stand needs help now: %s in wages is paid at closing each day. Stock today always keeps it aside.,محلك الحين يحتاج مساعدة: %s رواتب تندفع آخر كل يوم. «مؤن اليوم» دايمًا يخلّيها على صوب.
+adv.lesson.fixed,"Next is a %s (%s). It is built in one place and stays there, so build it where you sell best.",الياي %s (%s). مب مثل عربتك، يتبنى في مكان واحد ويظل فيه، فابنه وين تبيع أكثر. معداتك تنتقل له.
+adv.lesson.tables,"You have tables now. Guests who eat in order more extras: add seating in Build, and watch the crew wages.",صار عندك طاولات. الزباين اللي ياكلون عندك يطلبون إضافات أكثر؛ زيد الجلسات من «البناء»، وانتبه لرواتب الطاقم.
+adv.lesson.restaurant,A restaurant runs on its team: the Staff Room adds a server; the majlis and washrooms keep guests happy.,المطعم يمشي بفريقه. غرفة الموظفين تزيد نادل للطاولات؛ والمجلس ودورات المياه يخلّون الزباين مبسوطين.
 adv.promo,%s should bring about %d more buyers a day here: %s extra after its cost.,%s المفروض يجيب تقريبًا %d زبون زيادة في اليوم هني: %s صافي بعد التكلفة.
 adv.opening,The opening crowds last %d more days. Build your reputation while they are here.,زحمة الافتتاح باقي لها %d يوم. ابنِ سمعتك وهم موجودين.
 adv.trends,Your last %d days,آخر %d يوم

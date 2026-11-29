@@ -219,9 +219,14 @@ func _refresh() -> void:
 			_words.text = tr("coach.price." + Game.location)
 		_words.text += " " + tr("coach.margin") % [tr(Game.loc()["name"]), Loc.money(Game.unit_cost("chicken_tikka")), Loc.money(Game.menu["chicken_tikka"]["price"])]
 	if key == "upgrade":
+		if not done and not _upgrade_affordable():
+			# a station the till cannot pay for: look again for one it can
+			_repick_station()
 		_words.text = tr(text_key) % [tr(Data.STATIONS[Game.tutorial["station"]]["name"])]
 		if Game.tutorial["station"] == "signage":
 			_words.text = tr("coach.upgrade.attract_done" if done else "coach.upgrade.attract")
+		if not done and not _upgrade_affordable():
+			_words.text = tr("coach.upgrade.wait") % [tr(Data.STATIONS[Game.tutorial["station"]]["name"]), Loc.money(Game.station_cost(Game.tutorial["station"]))]
 	if key == "report" and not done and not Game.history.is_empty():
 		var r: Dictionary = Game.history.back()
 		_words.text = tr("coach.report.live") % [int(r["served"]), Loc.money(float(r["profit"])), int(r["too_pricey"]), int(r["left_wait"])]
@@ -234,15 +239,17 @@ func _refresh() -> void:
 	_next.text = tr("coach.finish") if key == "graduate" else (tr("coach.next") if done or manual else tr("coach.show"))
 	_next.disabled = not done and not manual and key in ["order", "sale", "finish", "report"]
 	_next.visible = not _next.disabled
-	_later.visible = not done and ((key == "upgrade" and hud.current_panel == "build" and hud._prep_detail == Game.tutorial["station"]) or (key == "campaign" and hud.current_panel == "promote" and hud._prep_detail == Data.STARTER_PROMO) or (key == "goals" and hud.current_panel == "goals" and not Game.goal_ready()))
+	_later.visible = not done and ((key == "upgrade" and not _upgrade_affordable()) or (key == "campaign" and _campaign_short()) or (key == "upgrade" and hud.current_panel == "build" and hud._prep_detail == Game.tutorial["station"]) or (key == "campaign" and hud.current_panel == "promote" and hud._prep_detail == Data.STARTER_PROMO) or (key == "goals" and hud.current_panel == "goals" and not Game.goal_ready()))
 	_later.text = tr("coach.keep_growing") if key == "goals" else tr("coach.save_later")
 	if key in ["stock", "open"] and not done and not Game.food_on_sale():
 		if _food_disabled():
 			_words.text = tr("coach.enable_food")
 		elif not (key == "stock" and hud.current_panel == "supplies"):
 			_words.text = tr("coach.restock")
-	if key == "campaign" and not done and Game.money < Game.campaign_cost(Data.STARTER_PROMO) + Game.daily_wages() + float(Game.loc()["rent"]):
+	if key == "campaign" and not done and _campaign_short():
 		_words.text = tr("coach.campaign.wait")
+	if not done and ((key == "upgrade" and not _upgrade_affordable()) or (key == "campaign" and _campaign_short())):
+		_target = hud.guide_target("coach_defer") # nothing to buy yet: point at Save for later
 	if _last_topic != key:
 		_last_topic = key
 		if _expanded:
@@ -251,6 +258,30 @@ func _refresh() -> void:
 		if is_instance_valid(_portrait):
 			_portrait.gesture()
 		hud._fade_in(_words, 0.2)
+
+## The upgrade the lesson points at fits the till with tomorrow's stock, rent and wages kept.
+func _upgrade_affordable() -> bool:
+	var id: String = Game.tutorial["station"]
+	return Game.station_lock_reason(id) == "" and Game.money >= Game.station_cost(id) + _reserve()
+
+func _campaign_short() -> bool:
+	return Game.money < Game.campaign_cost(Data.STARTER_PROMO) + _reserve()
+
+## Cash the lessons never ask the player to spend: today's rent and wages and the stock quote.
+## (Once a frame: the stock quote runs an estimate and the card refreshes five times a second.)
+var _reserve_memo := [-1, 0.0]
+func _reserve() -> float:
+	var frame := Engine.get_process_frames()
+	if int(_reserve_memo[0]) != frame:
+		_reserve_memo = [frame, float(Game.loc()["rent"]) + Game.daily_wages() + float(Game.daily_stock_plan()["cost"])]
+	return float(_reserve_memo[1])
+
+func _repick_station() -> void:
+	var id := Advisor.best_station("")
+	if id != "" and id != Game.tutorial["station"]:
+		Game.tutorial["station"] = id
+		Game.tutorial["level"] = Game.station_level(id)
+		_store()
 
 func _food_disabled() -> bool:
 	for id in Data.MENU_ITEMS:

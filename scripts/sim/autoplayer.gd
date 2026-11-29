@@ -343,7 +343,7 @@ static func rank(left: Array = [], cache = null, as_priced: bool = false) -> Dic
 			var p := Game.promo_preview(id, as_priced)
 			consider.call("promo", id, float(p["cost"]), {}, float(p["days"]), "", float(p["extra_profit_total"]) / float(p["days"]))
 	return {"cands": pick["cands"], "best": pick["best"], "score": pick["score"], "save": pick["save"], "save_for": pick["save_for"],
-		"buffer": buffer, "horizon": horizon}
+		"buffer": buffer, "horizon": horizon, "earning": earning}
 
 ## Where the next stage could be built today. A rig stage is bought where you stand and goes
 ## wherever the rig goes (any place it may trade at); the first fixed plot can go up at any

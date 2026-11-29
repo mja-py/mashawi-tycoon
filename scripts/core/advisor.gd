@@ -15,14 +15,19 @@ const SHEET_TOP := 6
 const MIN_LOST := 2
 ## Order of the list: a reward waiting, then yesterday's losses, then what to buy, then the
 ## weather, then observations. Within a group the larger estimated gain comes first.
-const PRIORITY := {"goal_ready": 0,
+const PRIORITY := {"lesson": -1, "goal_ready": 0, "short": 1,
 	"sold_out": 1, "line": 1, "pricey": 1, "no_item": 1, "spoil": 1, "rival": 1, "raise": 1,
 	"buy": 2, "save": 2, "move": 2, "promo": 2, "stage_at": 2,
 	"buy_2": 2, "save_2": 2, "move_2": 2, "promo_2": 2, "stage_at_2": 2,
 	"hot": 3, "sandstorm": 3, "breeze": 3}
 ## Insights whose `gain` is a one-off or only a sorting weight, or whose sentence already
 ## names the daily figure (purchases, a better place): no second "about +AED n a day" line.
-const NO_DAILY := ["buy", "buy_2", "move", "move_2", "save", "save_2", "stage_at", "stage_at_2", "goal_ready", "goal_near", "trend_down", "trend_up", "quiet", "opening", "dead_dish", "hot", "sandstorm", "breeze", "clean", "start"]
+const NO_DAILY := ["buy", "buy_2", "move", "move_2", "save", "save_2", "stage_at", "stage_at_2", "goal_ready", "goal_near", "trend_down", "trend_up", "quiet", "opening", "dead_dish", "hot", "sandstorm", "breeze", "clean", "start", "lesson", "short"]
+
+## The mentor's milestone lessons once the first-day lessons are over: each one leads the
+## planning strip on the day its moment comes (Game.tutorial["lessons"] = {id: that day}),
+## then steps aside for the usual advice. In the order they are checked.
+const LESSONS := ["fame", "grow", "places", "wages", "fixed", "tables", "restaurant"]
 
 static func _t(key: String) -> String:
 	return TranslationServer.translate(key)
@@ -62,7 +67,7 @@ static var _memo := {}
 
 static func _state_key() -> int:
 	return [Game.day, Game.history.size(), Game.location, Game.forecast, Game.goal_index, roundi(Game.money),
-		Game.rig, Game.plots, Game.menu, Game.marketing, TranslationServer.get_locale()].hash()
+		Game.rig, Game.plots, Game.menu, Game.marketing, Game.tutorial.get("lessons", {}), Game.tutorial.get("active", false), TranslationServer.get_locale()].hash()
 
 static func _ranked() -> Dictionary:
 	var key := _state_key()
@@ -88,6 +93,8 @@ static func _for_prep() -> Array[Dictionary]:
 		out.append_array(_day_insights(last))
 	out.append_array(_buy_insights(last))
 	out = _one_coldbox_line(out)
+	out.append_array(_lesson_insights())
+	out.append_array(_short_cash_insights())
 	out.append_array(_forecast_insights())
 	out.append_array(_goal_insights())
 	out.append_array(_opening_insights())
@@ -471,8 +478,14 @@ static func _purchase(c: Dictionary, now: bool, buffer: float) -> Dictionary:
 		return _insight("buy", "great", _t("adv.buy" if days > 1 else "adv.buy_1") % ([name, _money(gain), days] if days > 1 else [name, _money(gain)]), gain, panel, detail, dish)
 	# a stage's candidate price includes a few tables; the card shows the stage's own price
 	var price := float(Game.next_stage_def().get("cost", c["cost"])) if kind == "stage" else float(c["cost"])
-	var short := maxf(1.0, price - (Game.money - buffer))
-	return _insight("save", "ok", _t("adv.save") % [name, _money(short), _money(gain)], gain * 0.5, panel, detail, dish)
+	# "AED n more to go" counted the cash kept back for stock and rent and read as wrong
+	# sums ("I have 400, it costs 300"): name the price and the days of trading instead.
+	var short := maxf(1.0, price + buffer - Game.money)
+	var earning := float(_ranked().get("earning", 0.0))
+	if earning >= 1.0:
+		var days := maxi(1, ceili(short / earning))
+		return _insight("save", "ok", _t("adv.save_days" if days > 1 else "adv.save_day") % ([name, _money(price), days, _money(gain)] if days > 1 else [name, _money(price), _money(gain)]), gain * 0.5, panel, detail, dish)
+	return _insight("save", "ok", _t("adv.save_later") % [name, _money(price), _money(gain)], gain * 0.5, panel, detail, dish)
 
 ## The station the guide points a new player at: the best-paying affordable level, or the
 ## one that held the day back.
@@ -519,4 +532,72 @@ static func _opening_insights() -> Array[Dictionary]:
 	var left := int(Data.OPENING["days"]) - Game.day + 1
 	if Game.opening_boost() > 1.05 and left <= 5 and left >= 1:
 		out.append(_insight("opening", "ok", _t("adv.opening") % left, 3.0))
+	return out
+
+## The milestone lesson for today, if one is due: one a day, only after the first-day lessons
+## are over (or paused), shown on the day it first came up.
+static func _lesson_insights() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if bool(Game.tutorial.get("active", false)):
+		return out
+	var seen: Dictionary = Game.tutorial.get("lessons", {})
+	for id in LESSONS:
+		if seen.has(id):
+			if int(seen[id]) == Game.day:
+				var shown := _lesson(id)
+				if not shown.is_empty():
+					out.append(shown)
+				return out
+			continue
+	for id in LESSONS:
+		if seen.has(id):
+			continue
+		var it := _lesson(id)
+		if not it.is_empty():
+			out.append(it)
+			return out
+	return out
+
+## One lesson when its moment has come ({} otherwise).
+static func _lesson(id: String) -> Dictionary:
+	var tier := Game.stage_tier()
+	var it := {}
+	match id:
+		"fame":
+			if Game.fame_level() >= 1:
+				it = _insight("lesson", "great", _t("adv.lesson.fame") % Game.fame_name(Game.fame_level()))
+		"grow":
+			var nxt := Game.next_stage_def()
+			if tier == 0 and not nxt.is_empty() and Game.stage_lock_reason() == "" and Game.money >= float(nxt["cost"]) + float(_ranked()["buffer"]):
+				it = _insight("lesson", "great", _t("adv.lesson.grow") % [_t(nxt["name"]), _money(float(nxt["cost"]))], 0.0, "build", "stage")
+		"places":
+			if tier >= 1:
+				for loc in Data.LOCATIONS:
+					if float(Data.LOCATIONS[loc]["rent"]) > 0.0 and loc != Game.location and Game.location_unlocked(loc) and Game.location_stage_ok(loc):
+						it = _insight("lesson", "ok", _t("adv.lesson.places") % _t(Data.LOCATIONS[loc]["name"]), 0.0, "place")
+						break
+		"wages":
+			if Game.daily_wages() > 0.0:
+				it = _insight("lesson", "ok", _t("adv.lesson.wages") % _money(Game.daily_wages()), 0.0, "supplies")
+		"fixed":
+			var nxt := Game.next_stage_def()
+			if not nxt.is_empty() and String(nxt["scope"]) == "plot" and tier < Game.FIXED_FROM_TIER:
+				it = _insight("lesson", "ok", _t("adv.lesson.fixed") % [_t(nxt["name"]), _money(float(nxt["cost"]))], 0.0, "build", "stage")
+		"tables":
+			if Game.is_fixed() and (Game.stage_def()["stations"] as Array).has("seating"):
+				it = _insight("lesson", "great", _t("adv.lesson.tables"), 0.0, "build", "seating")
+		"restaurant":
+			if tier >= Game.FIXED_FROM_TIER + 1 and Game.is_fixed():
+				it = _insight("lesson", "great", _t("adv.lesson.restaurant"), 0.0, "build", "staffroom")
+	if not it.is_empty():
+		it["lesson"] = id
+		it["text"] = _t("mentor.saeed") + ": " + String(it["text"])
+	return it
+
+## Cash too short for the forecast's stock: say so first, before any purchase advice.
+static func _short_cash_insights() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var plan := Game.daily_stock_plan()
+	if bool(plan.get("partial", false)):
+		out.append(_insight("short", "bad", _t("adv.short_cash"), 0.0, "supplies"))
 	return out
