@@ -634,7 +634,9 @@ func _build_downtown() -> void:
 func _build_mall() -> void:
 	# Mall food court: shop fronts, planters and skylight columns
 	var x := -HALF_W - 1.5
-	var shop_cols := [Color(0.85, 0.3, 0.25), Color(0.25, 0.5, 0.75), Color(0.3, 0.65, 0.45), Color(0.9, 0.65, 0.2), Color(0.55, 0.35, 0.65)]
+	# A Dubai food court: stone shopfronts, dark glass lit from inside, muted brand fascias
+	# edged in brass (never the primary red/blue/green of a toy mall).
+	var shop_cols := [Color("2f3d37"), Color("5b2c30"), Color("27333f"), Color("3a3430"), Color("7c5f3e")]
 	var k := 0
 	while x <= HALF_W + 1.5:
 		var w := _rng.randf_range(1.4, 2.2)
@@ -645,15 +647,21 @@ func _build_mall() -> void:
 				x = _gap + 0.1
 				continue
 		var sp := Vector3(x + w / 2.0, 0, FRONT_Z - 0.6)
-		_batch.add_box(Vector3(w, 1.5, 1.2), Color(0.96, 0.95, 0.92), _at(sp + Vector3(0, 0.75, 0)))
-		_batch.add_box(Vector3(w - 0.2, 0.9, 0.04), Color(0.6, 0.75, 0.9, 0.9), _at(sp + Vector3(0, 0.5, 0.61)))
+		_batch.add_box(Vector3(w, 1.5, 1.2), Color("e4dac8"), _at(sp + Vector3(0, 0.75, 0)))
+		_batch.add_box(Vector3(w - 0.2, 0.9, 0.04), Color("2e3e46"), _at(sp + Vector3(0, 0.5, 0.61)))
+		# shop lighting behind the glass: a warm band under the head and a lit counter line
+		_batch.add_box(Vector3(w - 0.26, 0.05, 0.02), Color("ffd9a8"), _at(sp + Vector3(0, 0.9, 0.625)), 1.1)
+		_batch.add_box(Vector3(w - 0.26, 0.02, 0.02), Color("ffe6c4"), _at(sp + Vector3(0, 0.34, 0.625)), 0.6)
+		for fx in [-(w - 0.2) / 2.0, (w - 0.2) / 2.0]:
+			_batch.add_box(Vector3(0.03, 0.92, 0.05), PlotBuilders.BRASS.darkened(0.35), _at(sp + Vector3(fx, 0.5, 0.62)))
 		_batch.add_box(Vector3(w - 0.1, 0.25, 0.06), shop_cols[k % shop_cols.size()], _at(sp + Vector3(0, 1.2, 0.62)))
-		_batch.add_box(Vector3(w, 0.06, 1.3), Color(0.8, 0.8, 0.8), _at(sp + Vector3(0, 1.53, 0.0)))
+		_batch.add_box(Vector3(w - 0.1, 0.015, 0.07), PlotBuilders.BRASS, _at(sp + Vector3(0, 1.07, 0.62)))
+		_batch.add_box(Vector3(w, 0.06, 1.3), Color("d2c8b6"), _at(sp + Vector3(0, 1.53, 0.0)))
 		x += w + 0.1
 		k += 1
 	for cx in [-6.0, -2.0, 2.0, 6.0]:
 		if _clear_of_gap(cx, 0.12, 0.15):
-			_batch.add_cyl(0.08, 1.9, Color(0.88, 0.88, 0.86), _at(Vector3(cx, 0.95, -0.62)))
+			_batch.add_cyl(0.08, 1.9, Color("ece3d4"), _at(Vector3(cx, 0.95, -0.62)))
 		_scenery("nature/pot_large", Vector3(cx + 0.5, 0, 1.4), 0, 0.8)
 		CoastalProps.palm(_batch, _plant_at(Vector3(cx + 0.5, 0.12, 1.4), cx, 0.47))
 	for bx in [-4.2, 4.4]:
@@ -782,6 +790,8 @@ func set_time(hour: float, weather_id: String) -> void:
 	sun.light_color = warm.lerp(Color("ff9d68"), dusk).lerp(Color("8ca8e3"), night)
 	sun.light_energy = float(w["light"]) * lerpf(0.23, SUN_COMPAT if compat else SUN_DAY, day_factor)
 	sun.rotation_degrees.x = lerpf(lerpf(-52.0, -20.0, dusk), -40.0, night)
+	# rooms light up with the street lamps, not with the last of the sky
+	Facade.set_night(smoothstep(17.9, 19.2, hour))
 	var sandstorm := weather_id == Data.BAD_WEATHER
 	var lamps_on := hour >= 18.5 or sandstorm
 	if _sand.visible != sandstorm:

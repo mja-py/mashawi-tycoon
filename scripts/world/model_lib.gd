@@ -278,9 +278,22 @@ static func flat_material(color: Color, emission: float = 0.0) -> StandardMateri
 static func material_key(color: Color, emission: float = 0.0) -> String:
 	return "%d|%.2f" % [color.to_rgba32(), maxf(emission, 0.0)]
 
+## Every flat surface carries the same subtle render-and-sand grain (tools/make_world_textures.py),
+## sampled in world space: the batched boxes are one unit mesh scaled per instance, so object
+## UVs would stretch it, and world space keeps one texel density across the whole street.
+const GRAIN := preload("res://assets/textures/world/grain.png")
+## Grain repeats per metre of street.
+const GRAIN_SCALE := 0.55
+
 static func flat_material_unique(color: Color, emission: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
+	m.albedo_texture = GRAIN
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * GRAIN_SCALE
+	m.uv1_triplanar_sharpness = 4.0
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	m.roughness = 0.85
 	if emission > 0.0:
 		m.emission_enabled = true

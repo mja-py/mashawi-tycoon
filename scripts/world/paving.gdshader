@@ -8,6 +8,9 @@ uniform vec2 slab = vec2(0.66, 0.41);
 uniform float walk_center = 0.25;
 uniform float walk_half_width = 0.42;
 uniform bool mosaic = false;
+// the street's shared render-and-sand grain (ModelLib.GRAIN), in world metres
+uniform sampler2D grain_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform float grain_scale = 0.55;
 
 varying vec2 ground;
 
@@ -34,6 +37,7 @@ void fragment() {
 	float border = 1.0 - smoothstep(0.021 - pixel, 0.032 + pixel, abs(lane_distance));
 	vec3 color = mix(stone.rgb, walk.rgb, lane);
 	color *= 0.94 + mix_stone * 0.10 + grain * 0.015;
+	color *= texture(grain_tex, p * grain_scale).r * 1.04;
 	color = mix(color, color * 0.70, joint * 0.53);
 	color = mix(color, inlay.rgb, border * 0.82);
 	if (mosaic) {

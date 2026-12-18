@@ -39,7 +39,10 @@ func add_mesh(name: String, mesh: Mesh, xform: Transform3D) -> void:
 func add_model(name: String, xform: Transform3D, material: Material = null) -> void:
 	var parts := ModelLib.meshes_of(name)
 	for i in range(parts.size()):
-		_add("model|%s|%d|%s" % [name, i, str(material.get_rid()) if material else ""], parts[i][0], material, xform * (parts[i][1] as Transform3D))
+		# without a material of the caller's, the part is weathered (grain, ground darkening,
+		# and Gulf stone and glass on city buildings) by Facade
+		var mat: Material = material if material else Facade.for_mesh(name, parts[i][0])
+		_add("model|%s|%d|%s" % [name, i, str(mat.get_rid()) if mat else ""], parts[i][0], mat, xform * (parts[i][1] as Transform3D))
 
 func is_empty() -> bool:
 	return _order.is_empty()
