@@ -53,12 +53,23 @@ static func spawn_guest(id: String, parent: Node, pos := Vector3.ZERO, height :=
 		return _spawn_appearance(variant["base"], variant["appearance"], parent, pos, 0, height)
 	return spawn("customers/" + id, parent, pos, 0, height / float(GUEST_HEIGHTS[id]))
 
-## Fit the rigged stand crew to the scale of the cart and kiosk.
+## Maryam, the cook: her own model (tools/build_maryam.mjs), 1.6 m at rest. She is sixteen, so she
+## stands a little under the grown helper beside her.
+const MARYAM := "crew/maryam"
+const MARYAM_HEIGHT := 1.60
+const MARYAM_STATURE := 0.95
+
+## Fit the rigged stand crew to the scale of the cart and kiosk. The woman of the crew is always Maryam.
 static func spawn_crew(female: bool, parent: Node, pos: Vector3, rot_y_deg: float, height: float) -> Node3D:
-	var base := "creek-abaya" if female else "creek-kandura"
-	var appearance := "vendor-abaya" if female else "vendor-kandura"
-	var actor := _spawn_appearance(base, appearance, parent, pos, rot_y_deg, height)
-	# The approved guest rig supplies the vendor's interaction pose.
+	var base := MARYAM if female else "creek-kandura"
+	var actor: Node3D
+	if female:
+		actor = spawn(MARYAM, parent, pos, rot_y_deg, height * MARYAM_STATURE / MARYAM_HEIGHT)
+	else:
+		actor = _spawn_appearance(base, "vendor-kandura", parent, pos, rot_y_deg, height)
+	if actor == null:
+		return null
+	# The guest rig's hand-over is the vendor's interaction pose.
 	var ap := animation_player(actor)
 	if ap == null:
 		return actor

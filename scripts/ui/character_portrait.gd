@@ -36,7 +36,7 @@ func _ready() -> void:
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 1.22
-	camera.position = Vector3(0, 1.14, 3)
+	camera.position = Vector3(0, 1.14 * ModelLib.MARYAM_STATURE, 3) # she stands a little shorter than the frame was cut for
 	_viewport.add_child(camera)
 	camera.current = true
 	var light := DirectionalLight3D.new()

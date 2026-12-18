@@ -539,12 +539,23 @@ func _test_cast_appearances() -> void:
 	check(loop_clip.loop_mode == Animation.LOOP_LINEAR and once_clip.loop_mode == Animation.LOOP_NONE,
 		"a one-shot idle does not change another actor's idle loop")
 	var base_mesh: MeshInstance3D = original.find_children("*", "MeshInstance3D", true, false)[0]
+	var variant_mesh: MeshInstance3D = guest.find_children("*", "MeshInstance3D", true, false)[0]
+	check(base_mesh.mesh == variant_mesh.mesh, "the abaya colorway shares the approved geometry")
+	check(base_mesh.get_active_material(0) != variant_mesh.get_active_material(0), "a colorway cannot recolor the original customer")
+	var second := ModelLib.spawn_guest("souq-abaya", stage)
+	var second_mesh: MeshInstance3D = second.find_children("*", "MeshInstance3D", true, false)[0]
+	check(second_mesh.get_active_material(0) == variant_mesh.get_active_material(0), "repeated appearances reuse their material and texture")
+	# Maryam is her own model: never a recoloured guest, and one shared copy however often she is shown
 	var crew_mesh: MeshInstance3D = woman.find_children("*", "MeshInstance3D", true, false)[0]
-	check(base_mesh.mesh == crew_mesh.mesh, "female appearances share the approved geometry")
-	check(base_mesh.get_active_material(0) != crew_mesh.get_active_material(0), "a colorway cannot recolor the original customer")
+	check(crew_mesh.mesh != base_mesh.mesh and woman.scene_file_path.ends_with("crew/maryam.glb"), "Maryam is her own model, not a guest in other colours")
 	var another := ModelLib.spawn_crew(true, stage, Vector3.ZERO, 0, 0.66)
 	var another_mesh: MeshInstance3D = another.find_children("*", "MeshInstance3D", true, false)[0]
-	check(another_mesh.get_active_material(0) == crew_mesh.get_active_material(0), "repeated appearances reuse their material and texture")
+	check(another_mesh.mesh == crew_mesh.mesh and another_mesh.get_active_material(0) == crew_mesh.get_active_material(0), "Maryam's portrait and the stand share one mesh and texture")
+	var maryam := ModelLib.animation_player(woman)
+	for clip in ["idle", "walk", "order", "collect", "price", "glance", "interact-right"]:
+		check(maryam.has_animation(clip), "Maryam has the %s clip" % clip)
+	check(is_equal_approx(woman.scale.y * ModelLib.MARYAM_HEIGHT, 0.66 * ModelLib.MARYAM_STATURE) and woman.scale.y * ModelLib.MARYAM_HEIGHT < man.scale.y * float(ModelLib.GUEST_HEIGHTS["creek-kandura"]),
+		"Maryam stands a little under the grown helper")
 	stage.free()
 	var main := get_parent()
 	var before: float = get_viewport().scaling_3d_scale

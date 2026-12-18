@@ -489,12 +489,14 @@ func _cast_review() -> void:
 		ids.sort()
 		ids.append_array(ModelLib.GUEST_VARIANTS.keys())
 		var per_row := 7
-		for i in ids.size() + 1:
+		for i in ids.size() + 2:
 			var at := Vector3((float(i % per_row) - (per_row - 1) * 0.5) * 1.05, 1.0 - 2.05 * float(i / per_row), 0)
 			if i < ids.size():
 				actors.append(ModelLib.spawn_guest(ids[i], world, at, 1.65))
-			else:
+			elif i == ids.size():
 				actors.append(ModelLib.spawn("crew/filipina-server", world, at, 0, 1.0))
+			else:
+				actors.append(ModelLib.spawn_crew(true, world, at, 0, 1.65))
 		world.camera.position = Vector3(0, 0.9, 6)
 		world.camera.size = 4.3
 	for actor in actors:
