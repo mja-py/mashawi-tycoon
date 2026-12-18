@@ -22,7 +22,7 @@ const PRIORITY := {"debt": -2, "lesson": -1, "goal_ready": 0, "short": 1,
 	"hot": 3, "sandstorm": 3, "breeze": 3}
 ## Insights whose `gain` is a one-off or only a sorting weight, or whose sentence already
 ## names the daily figure (purchases, a better place): no second "about +AED n a day" line.
-const NO_DAILY := ["buy", "buy_2", "move", "move_2", "save", "save_2", "stage_at", "stage_at_2", "goal_ready", "debt", "goal_near", "trend_down", "trend_up", "quiet", "opening", "dead_dish", "hot", "sandstorm", "breeze", "clean", "start", "lesson", "short"]
+const NO_DAILY := ["buy", "buy_2", "move", "move_2", "save", "save_2", "stage_at", "stage_at_2", "goal_ready", "debt", "goal_near", "trend_down", "trend_up", "quiet", "opening", "dead_dish", "hot", "sandstorm", "breeze", "clean", "start", "lesson", "short", "best_place"]
 
 ## The mentor's milestone lessons once the first-day lessons are over: each one leads the
 ## planning strip on the day its moment comes (Game.tutorial["lessons"] = {id: that day}),
@@ -149,8 +149,12 @@ static func _day_insights(r: Dictionary) -> Array[Dictionary]:
 	if line >= MIN_LOST or (bottleneck != "" and bottleneck != "arrivals"):
 		# Yesterday's bottleneck may be a station this stand does not have (after a move).
 		var station := bottleneck if Data.STATIONS.has(bottleneck) and (Game.stage_def()["stations"] as Array).has(bottleneck) else "counter"
-		var text := (_t("adv.line") % [line, _t(Data.STATIONS[station]["name"])]) if line > 0 \
-			else (_t("adv.busy") % _t(Data.STATIONS[station]["name"]))
+		var station_name := _t(Data.STATIONS[station]["name"])
+		var text := _t("adv.busy") % station_name
+		if line == 1:
+			text = _t("adv.line_1") % station_name
+		elif line > 1:
+			text = _t("adv.line") % [line, station_name]
 		out.append(_insight("line", "slow", text, maxf(line, 2) * margin, "build", station))
 	var crowd := int(r.get("crowd", 0))
 	# A full stand is normal on a good day. It is worth a line only when the stand turned
@@ -283,8 +287,8 @@ static func _trend_insights(r: Dictionary) -> Array[Dictionary]:
 		var recent := 0.0
 		var before := 0.0
 		for i in range(3):
-			recent += float(h[h.size() - 1 - i].get("profit", 0.0))
-			before += float(h[h.size() - 4 - i].get("profit", 0.0))
+			recent += _trading(h[h.size() - 1 - i])
+			before += _trading(h[h.size() - 4 - i])
 		if absf(before) > 30.0:
 			var change := (recent - before) / absf(before)
 			if change <= -0.25:
@@ -308,13 +312,16 @@ static func _trend_insights(r: Dictionary) -> Array[Dictionary]:
 			if offered and Game.is_on_sale(id) and int(counts.get(id, 0)) == 0:
 				out.append(_insight("dead_dish", "ok", _t("adv.dead_dish") % _t(Data.MENU_ITEMS[id]["name"]), 2.0, "menu", "", id))
 				break
-	# The best place so far (needs two days in at least two places).
+	# The best place so far (needs two days in at least two places). Only days at today's stand
+	# after the opening buzz count: a cart's buzz days against a later stall are no comparison.
 	var by_place := {}
 	for row in h:
+		if int(row.get("stage", -1)) != Game.stage_tier() or int(row.get("day", 0)) <= int(Data.OPENING["days"]):
+			continue
 		var loc := String(row.get("location", ""))
 		if not by_place.has(loc):
 			by_place[loc] = [0.0, 0]
-		by_place[loc][0] += float(row.get("profit", 0.0))
+		by_place[loc][0] += _trading(row)
 		by_place[loc][1] += 1
 	var here := String(r.get("location", Game.location))
 	var best_loc := ""
@@ -363,7 +370,7 @@ static func trends(days: int = 14) -> Dictionary:
 ## same table for a ranking that does not.
 const CATEGORY := {"counter": "capacity", "grill": "capacity", "doner": "capacity", "fryer": "capacity", "karak": "capacity",
 	"juice": "capacity", "sweets": "capacity", "seating": "capacity", "valet": "capacity", "staffroom": "capacity",
-	"music": "quality", "shade": "quality", "majlis": "quality", "washroom": "quality", "lights": "quality",
+	"music": "quality", "shade": "quality", "majlis": "quality", "washroom": "quality", "lights": "reach",
 	"coldbox": "freshness", "signage": "reach"}
 
 static func category(c: Dictionary) -> String:
@@ -383,6 +390,7 @@ static func category(c: Dictionary) -> String:
 static func _buy_insights(_r: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var ranked := _ranked()
+	var previews := {} # campaign id -> its full preview, read once
 	var best := {} # category -> its best candidate (affordable ones win over ones to save for)
 	for c in ranked["cands"]:
 		if not bool(c["ok"]) or float(c["gain"]) <= 0.5 or float(c["net"]) <= 0.0:
@@ -391,7 +399,7 @@ static func _buy_insights(_r: Dictionary) -> Array[Dictionary]:
 		var have: Dictionary = best.get(kind, {})
 		var better := have.is_empty() or (bool(c["affordable"]) and not bool(have["affordable"])) \
 			or (bool(c["affordable"]) == bool(have["affordable"]) and float(c["score"]) > float(have["score"]))
-		if better:
+		if better and _usable(c, previews):
 			best[kind] = c
 	if best.is_empty():
 		return out
@@ -403,25 +411,52 @@ static func _buy_insights(_r: Dictionary) -> Array[Dictionary]:
 			return bool(ca["affordable"])
 		return float(ca["score"]) > float(cb["score"]))
 	var first: Dictionary = best[kinds[0]]
-	var lead := _purchase(first, bool(first["affordable"]), float(ranked["buffer"]))
+	var lead := _purchase(first, bool(first["affordable"]), float(ranked["buffer"]), previews.get(String(first["id"]), {}) if String(first["kind"]) == "promo" else {})
 	lead["category"] = String(kinds[0])
 	out.append(lead)
 	if kinds.size() > 1:
 		var others := kinds.slice(1)
 		var second: Dictionary = best[others[Game.day % others.size()]]
-		var line := _purchase(second, bool(second["affordable"]), float(ranked["buffer"]))
+		var line := _purchase(second, bool(second["affordable"]), float(ranked["buffer"]), previews.get(String(second["id"]), {}) if String(second["kind"]) == "promo" else {})
 		line["id"] = String(line["id"]) + "_2"
 		line["category"] = category(second)
 		line["prio"] = 2
-		line["sort"] = float(line["gain"]) * 0.5 # after the best buy; the figure shown stays whole
+		line["sort"] = float(line["sort"]) * 0.5 # after the best buy; the figure shown stays whole
 		line["daily"] = not NO_DAILY.has(String(line["id"]))
 		out.append(line)
 	return out
 
-static func _purchase(c: Dictionary, now: bool, buffer: float) -> Dictionary:
+## Whether a candidate can be offered as it stands. A campaign or a trip is something to do
+## today or not at all: one the player cannot afford without touching the money kept for stock
+## and rent is left out (they are not worth saving for). A campaign must still pay over its
+## whole run, at more than one extra buyer a day, at a stand with room for them (the ranking
+## used a one-day preview). A goal step out of reach that earns nothing by itself is not worth
+## saving for either: the Goals tab already names the goal.
+static func _usable(c: Dictionary, previews: Dictionary) -> bool:
+	var kind := String(c["kind"])
+	var affordable := bool(c["affordable"])
+	if kind == "move" or kind == "promo":
+		if not affordable:
+			return false
+	if kind == "promo":
+		var id := String(c["id"])
+		if not previews.has(id):
+			previews[id] = Game.promo_preview(id)
+		var p: Dictionary = previews[id]
+		return not p.is_empty() and float(p["net"]) > 0.0 and roundi(float(p["extra_buyers_per_day"])) >= 1 and not bool(p.get("capped", false))
+	var reward := float(c.get("reward", 0.0))
+	if not affordable and reward > 0.0 and float(c["gain"]) - reward / 30.0 < 1.0:
+		return false
+	return true
+
+static func _purchase(c: Dictionary, now: bool, buffer: float, preview: Dictionary = {}) -> Dictionary:
 	var kind := String(c["kind"])
 	var id := String(c["id"])
 	var gain := float(c["gain"])
+	# A goal's reward is in `gain` as a month's share: what the purchase itself earns a day is
+	# the rest. Only that is ever called "a day".
+	var reward := float(c.get("reward", 0.0))
+	var daily := gain - reward / 30.0
 	var name := id
 	var panel := "build"
 	var detail := ""
@@ -437,6 +472,10 @@ static func _purchase(c: Dictionary, now: bool, buffer: float) -> Dictionary:
 			if where != "" and where != Game.location and Data.LOCATIONS.has(where):
 				# the plot would pay best somewhere else: say where, and send the player there
 				return _insight("stage_at", "ok", _t("adv.stage_at") % [name, _t(Data.LOCATIONS[where]["name"]), _money(gain)], gain * 0.5, "place")
+			# a stage with a terrace is priced and scored with a few tables: name them, so the
+			# price and the "save up" days match the sum (the card alone costs less)
+			if float(c["cost"]) > float(Game.next_stage_def().get("cost", c["cost"])) + 0.5:
+				name = _t("adv.with_tables") % name
 		"item":
 			name = _t(Data.MENU_ITEMS[id]["name"])
 			panel = "menu"
@@ -446,11 +485,39 @@ static func _purchase(c: Dictionary, now: bool, buffer: float) -> Dictionary:
 			panel = "menu"
 			dish = id
 		"move":
-			return _insight("move", "ok", _t("adv.move") % [_t(Data.LOCATIONS[id]["name"]), _money(gain)], gain, "place")
+			# A trip that completes a goal carries the reward in its score (one day's event,
+			# `trip`); the line names the reward and the place's own difference separately and
+			# never calls a place better than here when the estimate does not.
+			var trip := float(c.get("trip", 0.0))
+			var more := gain - trip
+			var place := _t(Data.LOCATIONS[id]["name"])
+			var moved: Dictionary
+			if trip > 0.0:
+				var text := (_t("adv.move_goal_more") % [place, _money(trip), _money(more)]) if more >= 1.0 else (_t("adv.move_goal") % [place, _money(trip)])
+				moved = _insight("move", "ok", text, maxf(more, 0.0), "place")
+			else:
+				moved = _insight("move", "ok", _t("adv.move") % [place, _money(more)], more, "place")
+			moved["sort"] = gain
+			return moved
 		"promo":
-			var preview := Game.promo_preview(id)
-			return _insight("promo", "great", _t("adv.promo") % [_t(Data.MARKETING[id]["name"]), maxi(1, roundi(float(preview["extra_buyers_per_day"]))), _money(float(preview["net"]))],
-				float(preview["net"]) / maxf(1.0, float(preview["days"])), "promote", id)
+			var p := preview if not preview.is_empty() else Game.promo_preview(id)
+			var buyers := roundi(float(p["extra_buyers_per_day"]))
+			var promo := _t(Data.MARKETING[id]["name"])
+			var text := (_t("adv.promo_1") % [promo, _money(float(p["net"]))]) if buyers <= 1 else (_t("adv.promo") % [promo, buyers, _money(float(p["net"]))])
+			return _insight("promo", "great", text, float(p["net"]) / maxf(1.0, float(p["days"])), "promote", id)
+	if now and reward > 0.0:
+		# A goal pays part of the price back: say so, instead of a payback no sum explains.
+		# Checked before the quality and freshness wording, which would call the reward's share
+		# daily earnings. A step that does not finish the goal is only called a step.
+		var it: Dictionary
+		if bool(c.get("goal_done", true)):
+			it = _insight("buy", "great", (_t("adv.buy_goal") % [name, _money(reward), _money(daily)]) if daily >= 1.0 else (_t("adv.buy_goal_only") % [name, _money(reward)]),
+				maxf(daily, 0.0), panel, detail, dish)
+		else:
+			it = _insight("buy", "great", (_t("adv.buy_step") % [name, _money(daily)]) if daily >= 1.0 else (_t("adv.buy_step_only") % name),
+				maxf(daily, 0.0), panel, detail, dish)
+		it["sort"] = gain
+		return it
 	var why := category(c)
 	if now and why == "quality":
 		# what it does for the guests' faces, from the estimate (three extra estimates, for this one line)
@@ -460,33 +527,31 @@ static func _purchase(c: Dictionary, now: bool, buffer: float) -> Dictionary:
 			"item": change = {"unlock": id}
 			"station": change = {"stations": {id: Game.station_level(id) + 1}}
 		var happy := roundi(float(Game.quality_gain(change)["happy"])) if not change.is_empty() else 0
+		# better food for a dish; a comfort station (shade, hospitality, majlis, washroom)
+		# makes the guests happier, not the food tastier
+		var key := "adv.buy_quality" if kind == "enhance" or kind == "item" else "adv.buy_comfort"
 		if happy == 1:
-			return _insight("buy", "great", _t("adv.buy_quality_1") % [name, _money(gain)], gain, panel, detail, dish)
+			return _insight("buy", "great", _t(key + "_1") % [name, _money(gain)], gain, panel, detail, dish)
 		if happy > 1:
-			return _insight("buy", "great", _t("adv.buy_quality_n") % [name, happy, _money(gain)], gain, panel, detail, dish)
-		return _insight("buy", "great", _t("adv.buy_quality") % [name, _money(gain)], gain, panel, detail, dish)
+			return _insight("buy", "great", _t(key + "_n") % [name, happy, _money(gain)], gain, panel, detail, dish)
+		return _insight("buy", "great", _t(key) % [name, _money(gain)], gain, panel, detail, dish)
 	if now and why == "freshness":
 		return _insight("buy", "great", _t("adv.buy_fresh") % [name, _money(gain)], gain, panel, detail, dish)
-	var reward := float(c.get("reward", 0.0))
-	if now and reward > 0.0:
-		# A goal pays part of the price back: say so, instead of a payback no sum explains.
-		var earns := gain - reward / 30.0
-		if earns >= 1.0:
-			return _insight("buy", "great", _t("adv.buy_goal") % [name, _money(reward), _money(earns)], gain, panel, detail, dish)
-		return _insight("buy", "great", _t("adv.buy_goal_only") % [name, _money(reward)], gain, panel, detail, dish)
 	if now:
 		var days := maxi(1, ceili(float(c["payback"])))
 		return _insight("buy", "great", _t("adv.buy" if days > 1 else "adv.buy_1") % ([name, _money(gain), days] if days > 1 else [name, _money(gain)]), gain, panel, detail, dish)
-	# a stage's candidate price includes a few tables; the card shows the stage's own price
-	var price := float(Game.next_stage_def().get("cost", c["cost"])) if kind == "stage" else float(c["cost"])
-	# "AED n more to go" counted the cash kept back for stock and rent and read as wrong
-	# sums ("I have 400, it costs 300"): name the price and the days of trading instead.
+	# The days are counted from the same sum the ranking judged affordable (a stage's includes
+	# its tables, and its name says so). "AED n more to go" counted the cash kept back for stock
+	# and rent and read as wrong sums ("I have 400, it costs 300"): name the price and the days
+	# of trading instead. What it earns a day leaves out a goal's reward.
+	var price := float(c["cost"])
+	var worth := daily if reward > 0.0 else gain
 	var short := maxf(1.0, price + buffer - Game.money)
 	var earning := float(_ranked().get("earning", 0.0))
 	if earning >= 1.0:
 		var days := maxi(1, ceili(short / earning))
-		return _insight("save", "ok", _t("adv.save_days" if days > 1 else "adv.save_day") % ([name, _money(price), days, _money(gain)] if days > 1 else [name, _money(price), _money(gain)]), gain * 0.5, panel, detail, dish)
-	return _insight("save", "ok", _t("adv.save_later") % [name, _money(price), _money(gain)], gain * 0.5, panel, detail, dish)
+		return _insight("save", "ok", _t("adv.save_days" if days > 1 else "adv.save_day") % ([name, _money(price), days, _money(worth)] if days > 1 else [name, _money(price), _money(worth)]), gain * 0.5, panel, detail, dish)
+	return _insight("save", "ok", _t("adv.save_later") % [name, _money(price), _money(worth)], gain * 0.5, panel, detail, dish)
 
 ## The station the guide points a new player at: the best-paying affordable level, or the
 ## one that held the day back.
@@ -524,7 +589,8 @@ static func _goal_insights() -> Array[Dictionary]:
 	if Game.goal_ready():
 		out.append(_insight("goal_ready", "great", _t("adv.goal_ready") % _money(reward), reward, "goals"))
 	elif Game.goal_progress() >= 0.7:
-		out.append(_insight("goal_near", "ok", _t("adv.goal_near") % [roundi(Game.goal_progress() * 100.0), _money(reward)], reward * 0.1, "goals"))
+		# not ready yet: never "100% done"
+		out.append(_insight("goal_near", "ok", _t("adv.goal_near") % [mini(99, floori(Game.goal_progress() * 100.0)), _money(reward)], reward * 0.1, "goals"))
 	return out
 
 ## The opening crowd is temporary: say so before it fades.
@@ -604,9 +670,15 @@ static func _debt_insights() -> Array[Dictionary]:
 
 ## "Bring the till back above zero in n days" in Maryam's words (also the morning's toast).
 static func debt_text() -> String:
+	# a goal reward waiting that would clear the debt: claiming it is the way out
+	var reward := Game.ready_reward()
+	if reward > 0.0 and Game.money + reward >= 0.0:
+		return _t("debt.claim") % [_money(-Game.money), _money(reward)]
 	var left := Game.debt_days_left()
 	if left <= 0:
 		return _t("debt.last") % _money(-Game.money)
+	if left == 1:
+		return _t("debt.warn_1") % _money(-Game.money)
 	return _t("debt.warn") % [_money(-Game.money), left]
 
 ## Cash too short for the forecast's stock: say so first, before any purchase advice.
@@ -616,3 +688,8 @@ static func _short_cash_insights() -> Array[Dictionary]:
 	if bool(plan.get("partial", false)):
 		out.append(_insight("short", "bad", _t("adv.short_cash"), 0.0, "supplies"))
 	return out
+
+## A day's trading result: its profit with any campaign it paid for added back, since a
+## campaign's whole price falls on the day it was bought while its buyers come over many days.
+static func _trading(row: Dictionary) -> float:
+	return float(row.get("profit", 0.0)) + float(row.get("promo_cost", 0.0))

@@ -275,6 +275,8 @@ ui.cancel,Cancel,إلغاء
 ui.saved,Progress saved,تم حفظ التقدم
 ui.m_group_all,All,الكل
 ui.m_range_cost,Range %s   ·   Cost %s,النطاق %s   ·   التكلفة %s
+ui.m_keeps,Each portion leaves %s after ingredients,كل حصة تخلّي لنا %s بعد المكونات
+ui.m_table_price,At a table %s,على الطاولة %s
 ui.m_quality,Quality: %s,الجودة: %s
 
 ui.build,Build,البناء
@@ -287,6 +289,7 @@ ui.b_mobile,Mobile,متنقل
 ui.b_appeal,Appeal x%.2f,الجاذبية x%.2f
 ui.b_line,Line holds %d,الطابور يتسع لـ %d
 ui.b_dine,%d%% dine in,%d%% يأكلون في المكان
+ui.b_dine_of,"%d%% dine in (up to %d%% with seats)","%d%% يأكلون في المكان (حتى %d%% مع المقاعد)"
 ui.b_next,Next: %s. %s,التالي: %s. %s
 ui.b_build,Build %s  -  %s,ابنِ %s  -  %s
 ui.b_top_stage,This is the biggest stage.,هذه أكبر مرحلة.
@@ -299,6 +302,8 @@ ui.b_bought,%s is now level %d.,%s الآن في المستوى %d.
 ui.b_level,Level %d / %d,المستوى %d / %d
 ui.b_gain,"+%d portions/day, %s profit",+%d حصة/يوم، %s ربح
 ui.b_gain_1,"+1 portion/day, %s profit",+1 حصة/يوم، %s ربح
+ui.b_gain_loss,"+%d portions/day, but %s less profit a day",+%d حصة/يوم، لكن ربح أقل بـ %s يوميًا
+ui.b_gain_loss_1,"+1 portion/day, but %s less profit a day",+1 حصة/يوم، لكن ربح أقل بـ %s يوميًا
 ui.b_buy_level,Level %d  -  %s,المستوى %d  -  %s
 ui.b_unlock,Install  -  %s,تركيب  -  %s
 ui.b_bn,Bottleneck today: %s. Upgrade it and the line moves.,الاختناق اليوم: %s. طوّرها ليتحرك الطابور.
@@ -343,7 +348,7 @@ station.juice.desc,Fresh juices for the terrace.,عصائر طازجة للتر�
 station.juice.effect,Unlocks fresh juice.,يفتح العصير الطازج.
 station.coldbox,Cold Storage,التبريد
 station.coldbox.desc,"Fridge, then a walk-in cooler: less spoils overnight, so Stock today can buy big packs ahead.",ثلاجة ثم براد كبير: يفسد أقل خلال الليل، فتشتري مؤن اليوم العبوات الكبيرة مقدمًا.
-station.coldbox.effect,Level 1: meat loses 10%. Level 2: veg keeps. Level 3: nothing spoils.,المستوى 1: يفسد 10% من اللحم. المستوى 2: الخضار تبقى. المستوى 3: لا شيء يفسد.
+station.coldbox.effect,"Level 1: meat loses 10%. Level 2: veg and cake keep. Level 3: meat keeps too; bread, laban, sauce and both halwas still go stale.","المستوى 1: يفسد 10% من اللحم. المستوى 2: الخضار والكيك تبقى. المستوى 3: اللحم يبقى أيضًا؛ الخبز واللبن والصوص والحلوى العمانية وحلوى الساقو تخرب مثل العادة."
 station.signage,Signage,اللافتات
 station.signage.desc,"A painted board, then lit, then neon: people notice you.",لوحة مرسومة ثم مضيئة ثم نيون: الناس يلاحظونك.
 station.signage.effect,+4% stop chance per level.,+4% فرصة التوقف لكل مستوى.
@@ -357,7 +362,7 @@ station.shade,Shade & Cooling,الظل والتبريد
 station.shade.desc,"Parasols, a sail, misting fans: comfort in the heat and the dust.",مظلات وشراع ومراوح رذاذ: راحة في الحر والغبار.
 station.shade.effect,Halves the sandstorm loss; on hot days +4% traffic and +2% satisfaction per level.,ينصّف خسارة العاصفة الرملية؛ في الأيام الحارة +4% حركة و+2% رضا لكل مستوى.
 station.seating,Seating,المقاعد
-station.seating.desc,Tables on the terrace. Diners spend 15% more.,طاولات على التراس. الجالسون ينفقون 15% أكثر.
+station.seating.desc,"Tables on the terrace. A guest at a table pays the table price: +35%, in whole dirhams.","طاولات على التراس. اللي يجلس يدفع سعر الطاولة: +35%، بالدرهم الكامل."
 station.seating.effect,"2 seats per level. More seats, more dine-in.",مقعدان لكل مستوى. مقاعد أكثر، زبائن جالسون أكثر.
 station.majlis,Majlis,المجلس
 station.majlis.desc,"Cushions, a low table and tea: the slow, happy crowd.",وسائد وطاولة منخفضة وشاي: الزبائن المرتاحون.
@@ -726,6 +731,18 @@ rpt.no_item,Extras asked for that you do not sell,إضافات انطلبت وم
 rpt.closing,Still in line at closing,في الطابور وقت الإغلاق
 rpt.rep,Fame: %s,الشهرة: %s
 rpt.money,Money,الحساب
+rpt.campaigns,Campaigns,الحملات
+rpt.profit_line,= Profit,= الربح
+rpt.till,Cash in the till,النقد في الصندوق
+rpt.till_start,This morning,الصبح
+rpt.till_takings,Takings,المبيعات
+rpt.till_stock,Stock bought,مؤن اشتريناها
+rpt.till_build,"Equipment, dishes and upgrades","معدات وأطباق وتطويرات"
+rpt.till_rewards,Goal rewards,مكافآت الأهداف
+rpt.till_bills,Rent and wages,الإيجار والأجور
+rpt.till_other,Other,غير ذلك
+rpt.till_end,Tonight,الليلة
+rpt.till_note,"Profit counts the ingredients we used; the till counts the stock we paid for. What is left in the store is the difference.","الربح يحسب المكونات اللي استخدمناها، والصندوق يحسب المؤن اللي دفعنا ثمنها. والفرق هو اللي باقي في المخزن."
 adv.move,"A better place: %s should earn about %s a day more than here, after rent.",مكان أحسن: %s المفروض يربّحك تقريبًا %s في اليوم زيادة عن هني، بعد الإيجار.
 ui.a_gain,About %d more buyers a day for %d day(s): %s after its cost.,تقريبًا %d زبون زيادة في اليوم لمدة %d يوم: %s صافي بعد التكلفة.
 ui.a_loss,"About %d more buyers a day for %d day(s), but %s less than it costs here.",تقريبًا %d زبون زيادة في اليوم لمدة %d يوم، بس %s أقل من تكلفته هني.
@@ -783,6 +800,7 @@ over.best,Our best day cleared %s.,أحسن يوم ربحنا فيه %s.
 over.say,"Every cook closes a stand once. I still have the notebook, and you know the street now. Let’s start again, wiser.",كل طبّاخ يسكّر محل مرّة في حياته. الدفتر للحين عندي، وإنت الحين تعرف السوق. نبدا من يديد وإحنا أشطر.
 over.again,Start again,نبدا من يديد
 debt.warn,"The till is %s below zero and nobody lends to us. Bring it back above zero within %d more days, or the stand closes.",الصندوق ناقص %s وما حد يسلّفنا. رجّعه فوق الصفر خلال %d يوم، ولا بنسكّر المحل.
+debt.claim,"The till is %s below zero, but a goal is ready: claim its %s in Goals now and we are back above zero.",الصندوق ناقص %s، بس عندنا هدف جاهز: استلم مكافأته %s من الأهداف الحين ونرجع فوق الصفر.
 debt.last,"The till is %s below zero. Today is the last day to bring it back above zero, or the stand closes.",الصندوق ناقص %s. اليوم آخر يوم نرجّعه فوق الصفر، ولا بنسكّر المحل.
 cloud.title,Online save,حفظ على الإنترنت
 cloud.sign_in,Sign in with Google to save online,سجّل بحساب Google للحفظ على الإنترنت
@@ -800,3 +818,14 @@ cloud.use_local,Keep this device,خلّ هالجهاز
 ui.s_for,For: %s,حق: %s
 ui.m_locked_info,Sells for about %s. Costs about %s to make.,ينباع تقريبًا بـ %s. ويكلّف تقريبًا %s.
 ui.m_special_effect,"+%d%% taste for this dish: more guests leave with a green face, and green faces build your fame.","+%d%% في طعم هالصنف: زباين أكثر يطلعون بوجه أخضر، والوجوه الخضرا تبني شهرتك."
+adv.line_1,One guest gave up on the line. Raise the %s level in Build to serve faster.,زبون واحد ترك الطابور. ارفع مستوى %s في البناء عشان تخدم أسرع.
+debt.warn_1,"The till is %s below zero and nobody lends to us. Bring it back above zero within one more day, or the stand closes.",الصندوق ناقص %s وما حد يسلّفنا. رجّعه فوق الصفر خلال يوم واحد، ولا بنسكّر المحل.
+adv.promo_1,%s should bring about 1 more buyer a day here: %s extra after its cost.,%s المفروض يجيب تقريبًا زبون واحد زيادة في اليوم هني: %s صافي بعد التكلفة.
+adv.move_goal,"Trade a day at %s: it completes your next goal, which pays %s.",اشتغل يوم في %s: يكمّل هدفك الياي، ومكافأته %s.
+adv.move_goal_more,"Trade a day at %s: it completes your next goal, which pays %s, and it should earn about %s a day more than here, after rent.",اشتغل يوم في %s: يكمّل هدفك الياي ومكافأته %s، والمفروض يربّحك تقريبًا %s في اليوم زيادة عن هني، بعد الإيجار.
+adv.buy_step,"Best buy now: %s. About +%s a day, and a step toward your next goal.",أحسن شراء الحين: %s. تقريبًا +%s في اليوم، وخطوة نحو هدفك الياي.
+adv.buy_step_only,Best buy now: %s. It is a step toward your next goal.,أحسن شراء الحين: %s. خطوة نحو هدفك الياي.
+adv.buy_comfort,"Happier guests: %s. More guests leave happy, and happy guests build your fame. About +%s a day.",راحة للزباين: %s. زباين أكثر يطلعون مبسوطين، والمبسوطين يبنون شهرتك. تقريبًا +%s في اليوم.
+adv.buy_comfort_1,"Happier guests: %s. About 1 more guest a day leaves happy, and happy guests build your fame. Worth about +%s a day.",راحة للزباين: %s. تقريبًا زبون زيادة يطلع مبسوط كل يوم، والمبسوطين يبنون شهرتك. يسوى تقريبًا +%s في اليوم.
+adv.buy_comfort_n,"Happier guests: %s. About %d more guests a day leave happy, and happy guests build your fame. Worth about +%s a day.",راحة للزباين: %s. تقريبًا %d زبون زيادة يطلعون مبسوطين كل يوم، والمبسوطين يبنون شهرتك. يسوى تقريبًا +%s في اليوم.
+adv.with_tables,%s with tables,%s مع الطاولات

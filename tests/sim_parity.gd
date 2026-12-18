@@ -75,8 +75,10 @@ func _setup(tier: int, levels: Dictionary, location: String) -> Dictionary:
 		var on: bool = game.item_available(id)
 		game.menu[id]["unlocked"] = on
 		game.menu[id]["enabled"] = on
+	# a 5000-unit store was bought in the biggest packs: the bulk rate
 	for id in data.INGREDIENTS:
 		game.inventory[id] = 5000
+		game.avg_cost[id] = data.reference_unit_price(id)
 	game.clamp_prices()
 	# The context a planner would get for this setup (it must equal today's own).
 	var ctx: Dictionary = game.what_if({"stage": tier, "stations": stations, "location": location})

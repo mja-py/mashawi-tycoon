@@ -32,7 +32,7 @@ static func for_mesh(name: String, mesh: Mesh) -> Material:
 	if _materials.has(key):
 		return _materials[key]
 	var m := ShaderMaterial.new()
-	m.shader = SHADER
+	m.shader = SHADER if source.cull_mode == BaseMaterial3D.CULL_DISABLED else _culled()
 	m.set_shader_parameter("palette", source.albedo_texture)
 	m.set_shader_parameter("base_color", source.albedo_color)
 	m.set_shader_parameter("grain", ModelLib.GRAIN)
@@ -42,6 +42,16 @@ static func for_mesh(name: String, mesh: Mesh) -> Material:
 		m.set_shader_parameter("classes", CLASSES)
 	_materials[key] = m
 	return m
+
+static var _culled_shader: Shader
+
+## The same shader culling back faces, for models whose own material did (closed meshes
+## then skip their hidden insides, as before).
+static func _culled() -> Shader:
+	if _culled_shader == null:
+		_culled_shader = Shader.new()
+		_culled_shader.code = SHADER.code.replace("render_mode cull_disabled;", "render_mode cull_back;")
+	return _culled_shader
 
 ## Windows light up after dark (0 by day, 1 at night; in between at dusk).
 static func set_night(amount: float) -> void:

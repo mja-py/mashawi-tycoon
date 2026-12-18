@@ -534,6 +534,14 @@ static func dine_in_share(stage: Dictionary, seats: int) -> float:
 		return 0.0
 	return float(stage.get("dine_in", 0.0)) * clampf(seats / 4.0, 0.0, 1.0)
 
+## What a guest who eats at a table pays for one dish listed at `price`: the listed price
+## times the dine-in spend (DINE_IN_SPEND, plus the majlis), in whole dirhams like the
+## menu itself, so receipts and the books never carry stray fils. The dish sheet shows it.
+static func table_price(price: float, spend: float) -> float:
+	if spend <= 1.0:
+		return price
+	return maxf(price, roundf(price * spend))
+
 static func spend_multiplier(majlis_level: int = 0) -> float:
 	return DINE_IN_SPEND + float(Data.STATIONS["majlis"]["spend_per_level"]) * majlis_level
 
@@ -627,7 +635,9 @@ static func throughput_estimate(ctx: Dictionary) -> Dictionary:
 	var avg_price := 0.0
 	var avg_cost := 0.0
 	var food_share := float(kind_frac["food"])
-	var food_price := 0.0
+	# what a table adds on top of the menu price, per food portion (Economy.table_price)
+	var spend := float(ctx.get("spend_mult", DINE_IN_SPEND))
+	var table_extra := 0.0
 	var plates := [] # [share of buyers, quality, price ratio] per dish, for the faces
 	for o in offer:
 		var kind := String(o["kind"])
@@ -644,7 +654,7 @@ static func throughput_estimate(ctx: Dictionary) -> Dictionary:
 		avg_price += share * float(o["price"])
 		avg_cost += share * float(o["unit_cost"])
 		if kind == "food":
-			food_price += share * float(o["price"])
+			table_extra += share * (table_price(float(o["price"]), spend) - float(o["price"]))
 	# Add-ons each food portion may bring (DaySim._addons): uniform pick, price-dependent appeal.
 	var addon_rev := 0.0
 	var addon_cost := 0.0
@@ -747,9 +757,8 @@ static func throughput_estimate(ctx: Dictionary) -> Dictionary:
 	var dine_in := float(totals["diners"]) * served / maxf(served + float(totals["left"]), 0.001)
 	var dine_portions := dine_in * m_small
 	var food_portions := portions * food_share
-	var spend := float(ctx.get("spend_mult", DINE_IN_SPEND))
-	var dine_food_price := food_price / food_share if food_share > 0.0 else 0.0
-	var revenue := portions * avg_price + dine_portions * dine_food_price * (spend - 1.0) \
+	var dine_extra := table_extra / food_share if food_share > 0.0 else 0.0
+	var revenue := portions * avg_price + dine_portions * dine_extra \
 		+ food_portions * addon_rev + dine_portions * addon_dine_rev
 	var cogs := portions * avg_cost + food_portions * addon_cost + dine_portions * addon_dine_cost
 	var fixed := float(loc.get("rent", 0.0)) + float(ctx.get("wages", 0.0))

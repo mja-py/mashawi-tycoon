@@ -40,6 +40,7 @@ func _ready() -> void:
 	_test_reload_audit(game)
 	_test_economy_audit(game)
 	_test_station_copy()
+	_test_price_books(game)
 	_test_played_day_reputation(game)
 	_test_group_orders(game)
 	_test_reveal_before_open(game)
@@ -50,6 +51,7 @@ func _ready() -> void:
 	_test_advisor(game)
 	_test_advisor_variety(game)
 	_test_advisor_lessons(game)
+	_test_advisor_findings(game)
 	_test_feedback_ui()
 	_test_release3_strings()
 	_test_fame_levels(game)
@@ -926,8 +928,11 @@ func _setup_fixed(game, tier: int, location: String, pop: float) -> void:
 		game.menu[id]["enabled"] = on
 		game.menu[id]["recipe"] = {"meat": 3, "veg": 3, "sauce": 2}
 		game.menu[id]["level"] = mini(tier, Data.MENU_ITEMS[id]["enhance"].size())
+	# a store of 5000 units was bought in the biggest packs: it costs the bulk rate (a new
+	# game's small-pack price is only for ingredients never bought)
 	for id in Data.INGREDIENTS:
 		game.inventory[id] = 5000
+		game.avg_cost[id] = Data.reference_unit_price(id)
 	game.clamp_prices()
 	Autoplayer.prices()
 
@@ -2437,7 +2442,7 @@ func _test_upgrade_jobs(game) -> void:
 	for id in Data.STATIONS.keys() + ["seating"]:
 		check(cats.has(String(Data.STATION_CATEGORY.get(id, ""))), "station %s has a category (%s)" % [id, Data.STATION_CATEGORY.get(id, "none")])
 	var want := {"counter": "capacity", "grill": "capacity", "seating": "capacity", "valet": "capacity", "music": "quality", "shade": "quality",
-		"majlis": "quality", "washroom": "quality", "lights": "quality", "coldbox": "freshness", "signage": "reach"}
+		"majlis": "quality", "washroom": "quality", "lights": "reach", "coldbox": "freshness", "signage": "reach"}
 	for id in want:
 		check(Data.STATION_CATEGORY[id] == want[id], "%s is %s" % [id, want[id]])
 	check(Autoplayer.category("stage", "stall") == "capacity" and Autoplayer.category("enhance", "chicken_tikka") == "quality"
@@ -2785,3 +2790,208 @@ func _test_advisor_lessons(game) -> void:
 		if String(it["id"]).begins_with("buy"):
 			check(false, "a 300 AED till is not told to buy something now (%s)" % it["text"])
 	game.new_game()
+
+## The advisor's second review: a goal's reward is never called daily earnings, a step toward a
+## goal is not a goal paid back, comfort is not "tastier food", nothing is offered that the
+## player cannot afford today, and counts of one read right.
+func _goal_at(id: String) -> int:
+	for i in range(Data.GOALS.size()):
+		if Data.GOALS[i]["id"] == id:
+			return i
+	return -1
+
+func _test_advisor_findings(game) -> void:
+	var was_persistent: bool = game.persist
+	game.persist = false
+	var keys := ["adv.line_1", "debt.warn_1", "adv.promo_1", "adv.move_goal", "adv.move_goal_more", "adv.buy_step", "adv.buy_step_only",
+		"adv.buy_comfort", "adv.buy_comfort_1", "adv.buy_comfort_n", "adv.with_tables"]
+	var strings := true
+	for key in keys:
+		check(tr(key) != key, "string %s exists" % key)
+		strings = strings and tr(key) != key
+	# The ranking marks what a goal's reward is: a share of a purchase, a step, or a trip.
+	game.new_game()
+	game.money = 5000.0
+	game.goal_index = _goal_at("grill3")
+	var grill: Array = (Autoplayer.rank([], null, true)["cands"] as Array).filter(func(c: Dictionary) -> bool: return c["kind"] == "station" and c["id"] == "grill" and float(c["reward"]) > 0.0)
+	check(grill.size() == 1 and not bool(grill[0]["goal_done"]) and is_equal_approx(float(grill[0]["reward"]), 150.0),
+		"Grill 1 is a step toward a level-2 grill goal, not the goal paid back (%s)" % [grill])
+	game.rig["stations"]["grill"] = 1
+	grill = (Autoplayer.rank([], null, true)["cands"] as Array).filter(func(c: Dictionary) -> bool: return c["kind"] == "station" and c["id"] == "grill" and float(c["reward"]) > 0.0)
+	check(grill.size() == 1 and bool(grill[0]["goal_done"]), "Grill 2 completes the grill goal")
+	game.new_game()
+	game.money = 5000.0
+	game.goal_index = _goal_at("creek")
+	var moves := {}
+	for c in Autoplayer.rank([], null, true)["cands"]:
+		check(c.has("goal_done") and c.has("trip"), "candidate %s:%s says what its reward is" % [c["kind"], c["id"]])
+		if c["kind"] == "move" and c["id"] == "creek":
+			moves["goal" if float(c["trip"]) > 0.0 else "plain"] = c
+	check(moves.has("goal") and moves.has("plain") and is_equal_approx(float(moves["goal"]["trip"]), 300.0)
+		and is_equal_approx(float(moves["goal"]["gain"]) - float(moves["goal"]["trip"]), float(moves["plain"]["gain"])),
+		"a trip that completes a goal carries the reward as a one-off beside the place's own difference (%s)" % [moves])
+	# The trip's line names the reward and never calls a worse place better.
+	var creek := tr(Data.LOCATIONS["creek"]["name"])
+	if strings:
+		var trip := Advisor._purchase({"kind": "move", "id": "creek", "where": "", "cost": 25.0, "net": 25.0, "gain": 260.0, "trip": 300.0,
+			"payback": 0.1, "score": 10.0, "affordable": true}, true, 300.0)
+		check(trip["text"] == tr("adv.move_goal") % [creek, Loc.money(300.0)] and float(trip["gain"]) == 0.0 and float(trip["sort"]) == 260.0,
+			"a trip for a goal to a quieter place names the reward, not +260 a day (%s)" % trip["text"])
+		var both := Advisor._purchase({"kind": "move", "id": "creek", "where": "", "cost": 25.0, "net": 25.0, "gain": 340.0, "trip": 300.0,
+			"payback": 0.1, "score": 10.0, "affordable": true}, true, 300.0)
+		check(both["text"] == tr("adv.move_goal_more") % [creek, Loc.money(300.0), Loc.money(40.0)], "a trip that pays better and finishes a goal says both (%s)" % both["text"])
+	var plain := Advisor._purchase({"kind": "move", "id": "creek", "where": "", "cost": 25.0, "net": 25.0, "gain": 50.0, "trip": 0.0,
+		"payback": 0.5, "score": 2.0, "affordable": true}, true, 300.0)
+	check(plain["text"] == tr("adv.move") % [creek, Loc.money(50.0)], "a better place names the estimate's own daily difference")
+	# A goal purchase says the goal pays it back before any quality or freshness wording, with
+	# only what it earns itself as "a day".
+	var box_name := "%s %d" % [tr("station.coldbox"), game.station_level("coldbox") + 1]
+	var box := Advisor._purchase({"kind": "station", "id": "coldbox", "category": "freshness", "cost": 800.0, "net": 200.0, "gain": 23.0,
+		"reward": 600.0, "goal_done": true, "payback": 8.7, "score": 0.1, "affordable": true}, true, 300.0)
+	check(box["text"] == tr("adv.buy_goal") % [box_name, Loc.money(600.0), Loc.money(3.0)] and is_equal_approx(float(box["gain"]), 3.0),
+		"the cold box for its goal: the goal pays 600 back and it saves about 3 a day, not 23 (%s)" % box["text"])
+	if strings:
+		var seats := Advisor._purchase({"kind": "station", "id": "seating", "category": "capacity", "cost": 800.0, "net": 80.0, "gain": 110.0,
+			"reward": 3000.0, "goal_done": false, "payback": 0.7, "score": 1.3, "affordable": true}, true, 300.0)
+		check(not String(seats["text"]).contains(Loc.money(3000.0)) and String(seats["text"]).contains(Loc.money(10.0)),
+			"a table toward the diners goal is a step, not 3,000 paid back (%s)" % seats["text"])
+		# Comfort is not food.
+		var shade := Advisor._purchase({"kind": "station", "id": "shade", "category": "quality", "cost": 550.0, "net": 550.0, "gain": 20.0,
+			"payback": 27.5, "score": 0.04, "affordable": true}, true, 300.0)
+		check(String(shade["text"]).begins_with(tr("adv.buy_comfort").get_slice(":", 0)) and not String(shade["text"]).begins_with(tr("adv.buy_quality").get_slice(":", 0)),
+			"shade makes guests happier, it does not make the food tastier (%s)" % shade["text"])
+	check(Autoplayer.category("station", "lights") == "reach" and Autoplayer.category("station", "shade") == "quality"
+		and Autoplayer.category("station", "music") == "quality" and Advisor.category({"kind": "station", "id": "lights"}) == "reach",
+		"the lights bring evening passers (reach); shade and hospitality make guests happier (quality)")
+	# Nothing to do today that the money kept for stock and rent cannot pay for.
+	check(not Advisor._usable({"kind": "promo", "id": "samples", "affordable": false, "gain": 5.0}, {}), "a campaign out of reach is not offered")
+	check(not Advisor._usable({"kind": "move", "id": "creek", "affordable": false, "gain": 50.0}, {}) and Advisor._usable({"kind": "move", "id": "creek", "affordable": true, "gain": 50.0}, {}),
+		"a trip out of reach is not offered; one in reach is")
+	check(not Advisor._usable({"kind": "station", "id": "seating", "affordable": false, "gain": 100.0, "reward": 3000.0}, {}),
+		"a goal step out of reach that earns nothing itself is not worth saving for")
+	# A stage's save line counts from the same sum that was judged out of reach, and names the tables.
+	game.money = 100000.0
+	game.buy_stage()
+	game.buy_stage()
+	var nxt: Dictionary = game.next_stage_def()
+	if strings and not nxt.is_empty():
+		var price := float(nxt["cost"])
+		game.money = price + 100.0
+		var stage := Advisor._purchase({"kind": "stage", "id": nxt["id"], "where": "", "cost": price + 4000.0, "net": price + 4000.0, "gain": 100.0,
+			"payback": 110.0, "score": 0.01, "affordable": false}, false, 300.0)
+		check(stage["id"] == "save" and String(stage["text"]).contains(Loc.money(price + 4000.0)) and String(stage["text"]).contains(tr("adv.with_tables") % tr(nxt["name"])),
+			"a stage with its tables is saved for at the price of both (%s)" % stage["text"])
+	# Counts of one.
+	game.new_game()
+	if strings:
+		var one: Array = Advisor._day_insights({"served": 10, "left_wait": 1, "queue_full": 0, "bottleneck": "counter"}).filter(func(it: Dictionary) -> bool: return it["id"] == "line")
+		check(one.size() == 1 and one[0]["text"] == tr("adv.line_1") % tr("station.counter"), "one guest who gave up reads as one guest (%s)" % [one])
+		game.money = -50.0
+		game.debt_days = Data.DEBT_DAYS - 2
+		check(game.debt_days_left() == 1 and Advisor.debt_text() == tr("debt.warn_1") % Loc.money(50.0), "one day left reads as one day (%s)" % Advisor.debt_text())
+		game.money = 0.0
+		game.debt_days = 0
+	# The best place compares days at today's stand after the opening buzz.
+	game.history.clear()
+	var opening := int(Data.OPENING["days"])
+	for i in range(4):
+		game.history.append({"day": 1 + i, "location": "fahidi", "stage": 0, "served": 16, "profit": 300.0, "sold": {}, "prices": {}})
+	for i in range(4):
+		game.history.append({"day": opening + 5 + i, "location": "creek", "stage": 0, "served": 10, "profit": 60.0, "sold": {}, "prices": {}})
+	var best := Advisor._trend_insights(game.history.back()).filter(func(it: Dictionary) -> bool: return it["id"] == "best_place")
+	check(best.is_empty(), "the souk's opening-buzz days are no measure of the place (%s)" % [best])
+	for i in range(2):
+		game.history.insert(4, {"day": opening + 1 + i, "location": "fahidi", "stage": 0, "served": 16, "profit": 200.0, "sold": {}, "prices": {}})
+	best = Advisor._trend_insights(game.history.back()).filter(func(it: Dictionary) -> bool: return it["id"] == "best_place")
+	check(best.size() == 1 and String(best[0]["text"]).contains(Loc.money(200.0)) and not bool(best[0]["daily"]),
+		"after the buzz the souk's own days are compared, and the line names its figures once (%s)" % [best])
+	game.history.clear()
+	game.new_game()
+	game.persist = was_persistent
+
+## Prices add up (2026-12-18 review): the table price is whole dirhams and shown, a dish's
+## cost starts at the small-pack price, the report's rows sum to its profit and its till
+## goes from this morning's cash to tonight's, and only food keeps a stand trading.
+func _test_price_books(game) -> void:
+	var persist_before: bool = game.persist
+	game.persist = false
+	# the table price: whole dirhams, never below the menu price, the menu price without seats
+	check(Economy.table_price(10.0, 1.35) == 14.0, "a 10 AED dish costs AED 14 at a table")
+	check(Economy.table_price(7.0, 1.35) == 9.0, "a 7 AED dish costs AED 9 at a table (whole dirhams)")
+	check(Economy.table_price(10.0, 1.0) == 10.0, "no dine-in spend, no table price")
+	check(Economy.table_price(1.0, 1.35) >= 1.0, "a table never charges less than the menu")
+	var copy_pct := "+%d%%" % roundi((Economy.DINE_IN_SPEND - 1.0) * 100.0)
+	var previous := TranslationServer.get_locale()
+	for locale in ["en", "ar"]:
+		TranslationServer.set_locale(locale)
+		check(tr("station.seating.desc").contains(copy_pct), "seating card (%s) states the table price %s" % [locale, copy_pct])
+	TranslationServer.set_locale(previous)
+	# a dish's cost before any stock is bought is the small-pack price a new stand pays
+	game.new_game()
+	var small: Array = Data.INGREDIENTS["chicken"]["packs"][0]
+	check(is_equal_approx(game.ingredient_cost("chicken"), float(small[1]) / float(small[0])), "a new game costs chicken at the small pack's price")
+	check(game.ingredient_cost("chicken") > Data.reference_unit_price("chicken"), "not at the bulk rate only the biggest pack earns")
+	check(game.table_price("chicken_tikka") == float(game.menu["chicken_tikka"]["price"]), "a cart without seats sells at the menu price")
+	# the books: rows rounded to fils add up to the profit, and the till adds up, with stock,
+	# a station level, a campaign and a goal reward all bought or claimed during planning
+	game.new_game()
+	game.money = 6000.0
+	game.till = {"start": game.money}
+	var morning: float = game.money
+	check(game.stock_for_today(), "Stock today buys the first morning")
+	var stock_paid: float = morning - game.money
+	var before_build: float = game.money
+	check(game.buy_station_level("counter"), "a counter level can be bought")
+	var build_paid: float = before_build - game.money
+	var before_promo: float = game.money
+	check(game.start_marketing("samples"), "a campaign can be started")
+	var promo_paid: float = before_promo - game.money
+	game.goal_index = 1 # "counter1": the counter level just bought completes it
+	var reward_got := 0.0
+	if game.goal_ready():
+		var before_claim: float = game.money
+		game.claim_goal()
+		reward_got = game.money - before_claim
+	var revenue := 0.0
+	var cogs := 0.0
+	for i in range(6):
+		var unit: float = game.unit_cost("chicken_tikka")
+		if game.sell("chicken_tikka", float(game.menu["chicken_tikka"]["price"])):
+			revenue += float(game.menu["chicken_tikka"]["price"])
+			cogs += unit
+	var r: Dictionary = game.end_day({"served": 6, "portions": 6, "revenue": revenue, "cogs": cogs, "satisfaction_sum": 3.6, "sold": {"chicken_tikka": 6}})
+	var rows: float = float(r["revenue"]) - float(r["cogs"]) - float(r["spoil_cost"]) - float(r["rent"]) - float(r["wages"]) - float(r["promo_cost"])
+	check(absf(rows - float(r["profit"])) < 0.0001, "the report's rows add up to its profit (%.4f vs %.4f)" % [rows, float(r["profit"])])
+	for k in ["revenue", "cogs", "spoil_cost"]:
+		check(is_equal_approx(float(r[k]), snappedf(float(r[k]), 0.01)), "%s is booked in whole fils" % k)
+	var cash: Dictionary = r["cash"]
+	check(is_equal_approx(float(cash["start"]), morning), "the till starts from this morning's cash")
+	check(is_equal_approx(float(cash["stock"]), stock_paid), "the till lists the stock bought")
+	check(is_equal_approx(float(cash["build"]), build_paid) and build_paid > 0.0, "the till lists the station bought")
+	check(is_equal_approx(float(cash["promo"]), promo_paid) and is_equal_approx(float(r["promo_cost"]), promo_paid), "the campaign is in the till and in the day's profit")
+	check(reward_got > 0.0 and is_equal_approx(float(cash["rewards"]), reward_got), "the till lists a goal reward claimed (%s)" % reward_got)
+	check(is_equal_approx(float(cash["end"]), game.money), "the till ends at tonight's cash")
+	check(absf(float(cash["other"])) < 0.005, "nothing in the till goes unexplained")
+	var flow: float = float(cash["start"]) + float(cash["revenue"]) - float(cash["stock"]) - float(cash["build"]) - float(cash["promo"]) + float(cash["rewards"]) - float(cash["bills"])
+	check(absf(flow - float(cash["end"])) < 0.005, "this morning + takings - stock - bills = tonight")
+	check(is_equal_approx(float(game.till["start"]), game.money), "the next day's till starts from tonight's cash")
+	# a stand left with drinks alone cannot open a day: it does not count as trading
+	game.new_game()
+	for ing in game.inventory:
+		game.inventory[ing] = 0
+	game.inventory["drink"] = 12
+	game.money = 1.0
+	check(not game.can_trade(), "drinks alone do not keep a stand trading")
+	# a goal reward that would clear the debt spares the stand one last morning, not more
+	game.new_game()
+	game.rig["stations"]["counter"] = 1
+	game.goal_index = 1 # "counter1" is ready to claim
+	game.money = -1.0
+	game.debt_days = Data.DEBT_DAYS
+	check(game.ready_reward() > 1.0, "a goal is ready with a cash reward")
+	check(game._closing_reason() == "", "a ready reward covering the debt spares the stand that morning")
+	check(Advisor.debt_text().contains(Loc.money(game.ready_reward())), "Maryam points to the reward")
+	game.debt_days = Data.DEBT_DAYS + 1
+	check(game._closing_reason() == "debt", "unclaimed, the next morning still closes it")
+	game.new_game()
+	game.persist = persist_before

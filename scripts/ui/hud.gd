@@ -1353,18 +1353,43 @@ func show_report(r: Dictionary) -> void:
 	v2.add_child(_heading(tr("rpt.money")))
 	var g2 := _grid()
 	v2.add_child(g2)
-	var revenue_label := _row(g2, tr("ui.r_revenue"), Loc.money(r["revenue"]), UiTheme.GOOD)
-	_row(g2, tr("ui.r_cogs"), Loc.money(float(r["cogs"])), UiTheme.BAD)
-	_row(g2, tr("ui.r_rent"), Loc.money(float(r["rent"])), UiTheme.BAD)
-	if float(r["wages"]) > 0:
-		_row(g2, tr("ui.r_wages"), Loc.money(float(r["wages"])), UiTheme.BAD)
+	# The books: every row signed, in whole fils, and they add up to the profit row.
+	var revenue_label := _row(g2, tr("ui.r_revenue"), _signed_money(float(r["revenue"])), UiTheme.GOOD)
+	_row(g2, tr("ui.r_cogs"), _signed_money(-float(r["cogs"])), UiTheme.BAD)
 	var sp: Dictionary = r["spoiled"]
 	if not sp.is_empty():
 		var parts := []
 		for ing in sp:
 			parts.append("%d %s" % [sp[ing], tr(Data.INGREDIENTS[ing]["name"])])
-		_row(g2, tr("ui.r_spoiled") % _join(parts), Loc.money(float(r["spoil_cost"])), UiTheme.BAD)
-	_row(g2, tr("ui.r_cash"), Loc.money(r["money"]))
+		_row(g2, tr("ui.r_spoiled") % _join(parts), _signed_money(-float(r["spoil_cost"])), UiTheme.BAD)
+	if float(r["rent"]) > 0.0:
+		_row(g2, tr("ui.r_rent"), _signed_money(-float(r["rent"])), UiTheme.BAD)
+	if float(r["wages"]) > 0.0:
+		_row(g2, tr("ui.r_wages"), _signed_money(-float(r["wages"])), UiTheme.BAD)
+	if float(r.get("promo_cost", 0.0)) > 0.0:
+		_row(g2, tr("rpt.campaigns"), _signed_money(-float(r["promo_cost"])), UiTheme.BAD)
+	_row(g2, tr("rpt.profit_line"), _signed_money(float(r["profit"])), UiTheme.GOOD if float(r["profit"]) >= 0.0 else UiTheme.BAD)
+	# The till: this morning's cash to tonight's, with what planning bought. Profit counts the
+	# ingredients used; the till counts the stock paid for, so the two differ by the store.
+	var cash: Dictionary = r.get("cash", {})
+	if cash.is_empty():
+		_row(g2, tr("ui.r_cash"), Loc.money(r["money"]))
+	else:
+		v2.add_child(_heading(tr("rpt.till")))
+		var g3 := _grid()
+		v2.add_child(g3)
+		_row(g3, tr("rpt.till_start"), Loc.money(float(cash["start"])))
+		_row(g3, tr("rpt.till_takings"), _signed_money(float(cash["revenue"])), UiTheme.GOOD)
+		for line in [["stock", "rpt.till_stock", -1.0], ["build", "rpt.till_build", -1.0], ["promo", "rpt.campaigns", -1.0],
+				["rewards", "rpt.till_rewards", 1.0], ["bills", "rpt.till_bills", -1.0], ["other", "rpt.till_other", 1.0]]:
+			var v := float(cash.get(line[0], 0.0)) * float(line[2])
+			if absf(v) >= 0.005:
+				_row(g3, tr(String(line[1])), _signed_money(v), UiTheme.GOOD if v > 0.0 else UiTheme.BAD)
+		_row(g3, tr("rpt.till_end"), Loc.money(float(cash["end"])))
+		var note := _label(tr("rpt.till_note"), "Small")
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.add_theme_color_override("font_color", UiTheme.MUTED)
+		v2.add_child(note)
 	# --- do this next: the advisor's three, each with a way straight to it
 	var c3 := _card()
 	c3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1401,7 +1426,7 @@ func show_report(r: Dictionary) -> void:
 	_show_report_overlay()
 	Sfx.stinger("day_close")
 	# The headline figures count up once the sheet has landed, then a best day is called out.
-	_count_up(revenue_label, float(r["revenue"]), Loc.money, 0.35)
+	_count_up(revenue_label, float(r["revenue"]), _signed_money, 0.35)
 	var counting := _count_up(pl, profit, Loc.money, 0.45, 1.0)
 	if best_chip:
 		counting.tween_callback(func():
@@ -1606,6 +1631,8 @@ func _count_up(l: Label, value: float, fmt: Callable, delay: float = 0.3, dur: f
 
 ## Money with an explicit sign: "+AED 40" / "−AED 40" (kept in reading order in Arabic).
 func _signed_money(v: float) -> String:
+	if absf(v) < 0.005:
+		return ("\u200e" if Loc.is_rtl() else "") + Loc.money(0.0) # nothing, so no sign
 	var sign := "+" if v >= 0.0 else "−"
 	return ("\u200e" if Loc.is_rtl() else "") + sign + Loc.money(absf(v))
 
@@ -2631,6 +2658,16 @@ func _menu_detail(id: String) -> void:
 	_menu_target(price_buttons[0], "price_down")
 	_menu_target(price_buttons[1], "price_up")
 	pricing.add_child(_label(tr("ui.m_range_cost") % [Loc.ltr("%d–%d" % [int(r[0]), int(r[1])]), Loc.money(Game.unit_cost(id))], "Muted"))
+	# what each portion leaves after its ingredients, and what a seated guest pays
+	var keep := price - Game.unit_cost(id)
+	var money_line := tr("ui.m_keeps") % _signed_money(keep)
+	var at_table := Game.table_price(id)
+	if at_table > price:
+		money_line += "   ·   " + tr("ui.m_table_price") % Loc.money(at_table)
+	var keeps := _label(money_line, "Small")
+	keeps.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	keeps.add_theme_color_override("font_color", UiTheme.GOOD if keep > 0.0 else UiTheme.BAD)
+	pricing.add_child(keeps)
 	if def["recipe"]:
 		var recipe := _menu_sheet()
 		recipe.add_child(_label(tr("ui.m_house_recipe"), "Heading"))
@@ -2788,7 +2825,9 @@ func _build_stage_detail() -> void:
 	chips.add_child(_chip(tr("ui.p_prices") % Data.price_cap_mult(Game.loc(), sd), null, true))
 	chips.add_child(_chip(tr("ui.b_line") % Game.queue_capacity(), null, true))
 	if float(sd["dine_in"]) > 0.0:
-		chips.add_child(_chip(tr("ui.b_dine") % int(round(float(sd["dine_in"]) * 100.0)), null, true))
+		# the share that really sits today (it grows with the chairs), not the stage's best
+		var seats_now := Game.terrace_seats() if Data.stage_def(Game.stage_tier())["id"] == sd["id"] else 0
+		chips.add_child(_chip(tr("ui.b_dine_of") % [int(round(Economy.dine_in_share(sd, seats_now) * 100.0)), int(round(float(sd["dine_in"]) * 100.0))], null, true))
 	if not nxt.is_empty():
 		var nl := _label(tr("ui.b_next") % [tr(nxt["name"]), tr(nxt["desc"])], "Small")
 		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2845,8 +2884,15 @@ func _station_card(id: String, est: Dictionary) -> void:
 	var pgain := float(next["profit"]) - float(est["profit"])
 	if gain >= 1.0 or pgain >= 5.0:
 		var more := int(round(gain))
-		var g := _label((tr("ui.b_gain_1") % Loc.money(pgain)) if more == 1 else (tr("ui.b_gain") % [more, Loc.money(pgain)]), "Small")
-		g.add_theme_color_override("font_color", UiTheme.GOOD)
+		var line := ""
+		if pgain < 0.0:
+			# more plates but less money: a new worker's wage outweighs them
+			line = (tr("ui.b_gain_loss_1") % Loc.money(-pgain)) if more == 1 else (tr("ui.b_gain_loss") % [maxi(more, 0), Loc.money(-pgain)])
+		else:
+			line = (tr("ui.b_gain_1") % _signed_money(pgain)) if more == 1 else (tr("ui.b_gain") % [more, _signed_money(pgain)])
+		var g := _label(line, "Small")
+		g.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		g.add_theme_color_override("font_color", UiTheme.GOOD if pgain >= 0.0 else UiTheme.BAD)
 		v.add_child(g)
 	var cost := Game.station_cost(id)
 	var text := (tr("ui.b_unlock") % Loc.money(cost)) if lvl == 0 and int(def.get("owned_from", 0)) > 0 else (tr("ui.b_buy_level") % [lvl + 1, Loc.money(cost)])

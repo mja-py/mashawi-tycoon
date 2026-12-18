@@ -119,6 +119,14 @@ static func name_board(parent: Node3D, pos: Vector3, width: float, band_h: float
 	en.name = "English"
 	return n
 
+## Shows or hides the painted-in name on a fascia from name_board, keeping its panel (the
+## neon name goes in front of the panel from neon signage up).
+static func show_lettering(board: Node3D, on: bool) -> void:
+	for child_name in ["Arabic", "English"]:
+		var l := board.get_node_or_null(child_name) as Node3D
+		if l:
+			l.visible = on
+
 ## Width to height of the name fascia.
 const FASCIA_ASPECT := 0.34
 const CHARCOAL := Color("2a2623")

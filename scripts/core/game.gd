@@ -44,6 +44,11 @@ var rig: Dictionary = {"stage": "cart", "stations": {}}
 ## Per location: fixed stage ("" until a kiosk is built), its stations, local reputation.
 var plots: Dictionary = {}
 var marketing: Dictionary = {}
+## The till since the last close, so the report can add up from this morning's cash to
+## tonight's: "start" (cash when the last day closed) and what went out or came in during
+## planning, by TILL_KINDS. end_day copies it into the report and starts the next one.
+var till: Dictionary = {}
+const TILL_KINDS := ["stock", "build", "promo", "rewards"]
 var history: Array = []
 var total_served: int = 0
 ## Mornings in a row the till opened below zero, and how many there have been in all.
@@ -69,6 +74,7 @@ func _ready() -> void:
 
 func new_game() -> void:
 	money = Data.START_MONEY
+	till = {"start": money}
 	day = 1
 	popularity = Data.START_POPULARITY
 	fame_best = Economy.fame_level(popularity)
@@ -78,7 +84,7 @@ func new_game() -> void:
 	avg_cost = {}
 	for ing in Data.INGREDIENTS:
 		inventory[ing] = 0
-		avg_cost[ing] = Data.reference_unit_price(ing)
+		avg_cost[ing] = Data.starter_unit_price(ing)
 	menu = {}
 	for id in Data.MENU_ITEMS:
 		var def: Dictionary = Data.MENU_ITEMS[id]
@@ -174,11 +180,19 @@ func tell_story(id: String) -> void:
 
 ## Why the stand has to close this morning ("" = it trades on).
 func _closing_reason() -> String:
-	if debt_days >= Data.DEBT_DAYS:
+	# A goal reward waiting to be claimed that would clear the debt keeps the stand open for
+	# that one last morning (Maryam points to it); unclaimed, the next morning closes it.
+	if debt_days > Data.DEBT_DAYS or (debt_days == Data.DEBT_DAYS and money + ready_reward() < 0.0):
 		return "debt"
 	if not can_trade() and not goal_ready():
 		return "empty"
 	return ""
+
+## The cash a goal waiting to be claimed would pay (0 when none is ready).
+func ready_reward() -> float:
+	if not goal_ready():
+		return 0.0
+	return float(current_goal()["reward"].get("money", 0.0))
 
 ## During planning: the stand has run itself dry (spoilage, a bad buy) and cannot open at
 ## all. Closes it and returns true; false while anything can still be sold, bought or claimed.
@@ -193,12 +207,13 @@ func close_if_stranded() -> bool:
 func debt_days_left() -> int:
 	return maxi(0, Data.DEBT_DAYS - 1 - debt_days)
 
-## Can the stand sell anything today: a dish it can plate from the store (switched on or
-## not), or enough cash for the cheapest portion's missing ingredients.
+## Can the stand sell anything today: a food dish it can plate from the store (switched on
+## or not), or enough cash for the cheapest food portion's missing ingredients. Only food
+## counts, like the Open button: a stand left with drinks alone cannot open the day.
 func can_trade() -> bool:
 	var cheapest := INF
 	for id in Data.MENU_ITEMS:
-		if not menu[id]["unlocked"] or not item_available(id):
+		if String(Data.MENU_ITEMS[id]["kind"]) != "food" or not menu[id]["unlocked"] or not item_available(id):
 			continue
 		if portions_possible(id) > 0:
 			return true
@@ -349,6 +364,18 @@ func seats() -> int:
 func terrace_seats() -> int:
 	return Economy.terrace_seats(stage_tier(), seats())
 
+## The dine-in spend multiplier today (seating, plus the majlis): what a seat adds to a bill.
+func spend_mult() -> float:
+	return Economy.spend_multiplier(station_level("majlis") if station_available("majlis") else 0)
+
+## What a guest eating at a table pays for this dish (Economy.table_price); the menu price
+## when the stand has no seats or the item is not food.
+func table_price(item_id: String) -> float:
+	var price := float(menu[item_id]["price"])
+	if terrace_seats() <= 0 or String(Data.MENU_ITEMS[item_id]["kind"]) != "food":
+		return price
+	return Economy.table_price(price, spend_mult())
+
 ## Overnight loss rate for an ingredient given the cold storage level.
 func spoil_rate(ing: String) -> float:
 	return spoil_rate_at(ing, station_level("coldbox"))
@@ -409,7 +436,7 @@ func unit_cost(item_id: String) -> float:
 	return cost
 
 func ingredient_cost(ing: String) -> float:
-	return float(avg_cost.get(ing, Data.reference_unit_price(ing)))
+	return float(avg_cost.get(ing, Data.starter_unit_price(ing)))
 
 func portions_possible(item_id: String) -> int:
 	var needs := Economy.portion_ingredients(item_id, menu[item_id])
@@ -741,6 +768,7 @@ func claim_goal() -> bool:
 	var g := current_goal()
 	var reward: Dictionary = g["reward"]
 	money += float(reward.get("money", 0.0))
+	_book("rewards", float(reward.get("money", 0.0)))
 	if reward.has("popularity"):
 		set_popularity(popularity + float(reward["popularity"]))
 	goals_claimed.append(g["id"])
@@ -756,11 +784,11 @@ func claim_goal() -> bool:
 ## A purchase that is not stock (a station, a stand, a dish, a campaign). Nobody refills an
 ## empty till, so it may not leave the stand with nothing to sell and nothing to buy it with:
 ## that would close it. The price stays; the player is told to keep supplies money.
-func _spend_spare(amount: float) -> bool:
+func _spend_spare(amount: float, kind: String = "build") -> bool:
 	if is_finite(amount) and amount >= 0.0 and amount <= money and would_strand(amount):
 		notify.emit(tr("ui.keep_spare"), "warn")
 		return false
-	return _spend(amount)
+	return _spend(amount, kind)
 
 ## Would spending `amount` leave nothing to sell and no way to buy it (see can_trade)?
 func would_strand(amount: float) -> bool:
@@ -772,20 +800,26 @@ func would_strand(amount: float) -> bool:
 	money = before
 	return stuck
 
-func _spend(amount: float) -> bool:
+func _spend(amount: float, kind: String = "build") -> bool:
 	if not is_finite(amount) or amount < 0.0:
 		return false
 	if amount > money + 0.0001:
 		notify.emit(tr("ui.no_money"), "error")
 		return false
 	money -= amount
+	_book(kind, amount)
 	return true
+
+## Note money that went out (or came in, for "rewards") during planning, by TILL_KINDS.
+func _book(kind: String, amount: float) -> void:
+	if kind in TILL_KINDS and is_finite(amount):
+		till[kind] = float(till.get(kind, 0.0)) + amount
 
 func buy_pack(ingredient: String, pack_index: int) -> bool:
 	if not Data.INGREDIENTS.has(ingredient) or not ingredient_available(ingredient) or pack_index < 0 or pack_index >= Data.INGREDIENTS[ingredient]["packs"].size():
 		return false
 	var pack: Array = Data.INGREDIENTS[ingredient]["packs"][pack_index]
-	if not _spend(float(pack[1])):
+	if not _spend(float(pack[1]), "stock"):
 		return false
 	var have := int(inventory.get(ingredient, 0))
 	var add := int(pack[0])
@@ -1002,6 +1036,7 @@ func stock_for_today() -> bool:
 	if cost <= 0.0 or cost > stock_budget():
 		return false
 	money -= cost
+	_book("stock", cost)
 	for order in plan["orders"]:
 		var ing: String = order[0]
 		var pack: Array = Data.INGREDIENTS[ing]["packs"][order[1]]
@@ -1155,7 +1190,7 @@ func start_marketing(id: String) -> bool:
 		notify.emit(why, "error")
 		return false
 	var def: Dictionary = Data.MARKETING[id]
-	if not _spend_spare(campaign_cost(id)):
+	if not _spend_spare(campaign_cost(id), "promo"):
 		return false
 	marketing[id] = int(def["days"])
 	notify.emit(tr("ui.started") % tr(def["name"]), "good")
@@ -1205,7 +1240,7 @@ func sim_context() -> Dictionary:
 		"workers": Economy.dining_workers(tier, n_seats, station_level("staffroom") if station_available("staffroom") else 0),
 		"dine_in_share": Economy.dine_in_share(sd, n_seats),
 		"dine_s": float(Data.SERVICE["dine_s"]),
-		"spend_mult": Economy.spend_multiplier(station_level("majlis") if station_available("majlis") else 0),
+		"spend_mult": spend_mult(),
 		"appeal": float(sd["appeal"]),
 		"patience_s": float(Data.SERVICE["patience_s"]) * float(loc().get("patience", 1.0)),
 		"boost": marketing_boost() + attract_bonus(),
@@ -1296,8 +1331,8 @@ func end_day(day_stats: Dictionary) -> Dictionary:
 				return report
 		return {}
 	day_stats["_day"] = day
-	var rent := float(loc()["rent"])
-	var wages := daily_wages()
+	var rent := snappedf(float(loc()["rent"]), 0.01)
+	var wages := snappedf(daily_wages(), 0.01)
 	money -= rent + wages
 	var spoiled := {}
 	var spoil_cost := 0.0
@@ -1339,9 +1374,21 @@ func end_day(day_stats: Dictionary) -> Dictionary:
 		if set_popularity(popularity + review):
 			fame_up = true
 		notify.emit(tr("mk.review_good") if review > 0.0 else tr("mk.review_bad"), "good" if review > 0.0 else "warn")
-	var revenue := float(day_stats.get("revenue", 0.0))
-	var cogs := float(day_stats.get("cogs", 0.0))
-	var profit := revenue - cogs - rent - wages - spoil_cost
+	# Every row of the books in whole fils, so the rows the player reads add up to the
+	# profit shown (ingredient costs are averages and carry long decimals).
+	var revenue := snappedf(float(day_stats.get("revenue", 0.0)), 0.01)
+	var cogs := snappedf(float(day_stats.get("cogs", 0.0)), 0.01)
+	spoil_cost = snappedf(spoil_cost, 0.01)
+	# campaigns are a cost of the day they were paid for, like rent
+	var promo_cost := snappedf(float(till.get("promo", 0.0)), 0.01)
+	var profit := revenue - cogs - rent - wages - spoil_cost - promo_cost
+	# The cash story of the day, from the close before to tonight: it always adds up, and
+	# "other" catches anything not booked by kind (it should stay zero).
+	var cash := {"start": float(till.get("start", money)), "revenue": revenue, "bills": rent + wages, "end": money}
+	for kind in TILL_KINDS:
+		cash[kind] = snappedf(float(till.get(kind, 0.0)), 0.01)
+	cash["other"] = snappedf(money - (float(cash["start"]) + revenue - float(cash["stock"]) - float(cash["build"])
+		- float(cash["promo"]) + float(cash["rewards"]) - rent - wages), 0.01)
 	var util: Dictionary = day_stats.get("util", {})
 	var report := {
 		"day": day,
@@ -1358,7 +1405,9 @@ func end_day(day_stats: Dictionary) -> Dictionary:
 		"wages": wages,
 		"spoiled": spoiled,
 		"spoil_cost": spoil_cost,
+		"promo_cost": promo_cost,
 		"profit": profit,
+		"cash": cash,
 		"left_wait": int(day_stats.get("left_wait", 0)),
 		"lost_rival": int(day_stats.get("lost_rival", 0)),
 		"too_pricey": int(day_stats.get("too_pricey", 0)),
@@ -1409,6 +1458,7 @@ func end_day(day_stats: Dictionary) -> Dictionary:
 	if history.size() > HISTORY_LIMIT:
 		history = history.slice(history.size() - HISTORY_LIMIT)
 	day += 1
+	till = {"start": money}
 	forecast = _roll_weather()
 	report["goal_ready"] = goal_ready()
 	save()
@@ -1511,7 +1561,7 @@ func save() -> void:
 		"version": SAVE_VERSION, "saved_at": Time.get_unix_time_from_system(),
 		"money": money, "day": day, "popularity": popularity, "fame_best": fame_best,
 		"stage": stage, "location": location, "weather": weather, "forecast": forecast, "prepared_day": prepared_day, "weather_day": weather_day, "day_seed": day_seed,
-		"inventory": inventory, "avg_cost": avg_cost, "menu": menu, "marketing": marketing,
+		"inventory": inventory, "avg_cost": avg_cost, "menu": menu, "marketing": marketing, "till": till,
 		"rig": rig, "plots": plots, "goal_index": goal_index, "goals_claimed": goals_claimed, "stats": stats,
 		"history": history, "total_served": total_served, "debt_days": debt_days, "debt_mornings": debt_mornings, "over": over, "story": story, "tutorial": tutorial,
 	}
@@ -1591,7 +1641,7 @@ func load_game() -> bool:
 			inventory[ing] = int(_number(parsed["inventory"][ing]))
 	for ing in _dictionary(parsed.get("avg_cost", {})):
 		if avg_cost.has(ing):
-			avg_cost[ing] = _number(parsed["avg_cost"][ing], Data.reference_unit_price(ing))
+			avg_cost[ing] = _number(parsed["avg_cost"][ing], Data.starter_unit_price(ing))
 	for id in _dictionary(parsed.get("menu", {})):
 		if menu.has(id) and parsed["menu"][id] is Dictionary:
 			var m: Dictionary = parsed["menu"][id]
@@ -1632,6 +1682,13 @@ func load_game() -> bool:
 	if save_version < 3:
 		_migrate_legacy(parsed)
 	_validate()
+	# The till since the last close. An older save has none: it starts from the cash as
+	# loaded, after any migration refund, so the first report has nothing unexplained.
+	till = {"start": money}
+	var saved_till := _dictionary(parsed.get("till", {}))
+	for key in ["start"] + TILL_KINDS:
+		if saved_till.has(key):
+			till[key] = maxf(0.0, _number(saved_till[key])) if key != "start" else _number(saved_till[key], money)
 	if save_version <= 6:
 		# release 5 added Maryam's story: a stand already under way has lived its early pages
 		# (they wait in the notebook); only what comes next is told as it happens
@@ -1644,6 +1701,7 @@ func load_game() -> bool:
 		goal_index = mini(goal_index, _first_open_goal())
 	if refund > 0.0:
 		money += refund
+		till["start"] = float(till.get("start", 0.0)) + refund # paid before this morning
 		notify.emit(tr("ui.promo_refund") % Loc.money(refund), "good")
 		save() # the refund is paid once: the save is version 5 from now on
 	changed.emit()
@@ -1760,7 +1818,7 @@ func _validate() -> void:
 	for ing in inventory:
 		inventory[ing] = maxi(int(inventory[ing]), 0)
 		if float(avg_cost[ing]) <= 0.0 or not is_finite(float(avg_cost[ing])):
-			avg_cost[ing] = Data.reference_unit_price(ing)
+			avg_cost[ing] = Data.starter_unit_price(ing)
 	for id in menu:
 		var enh: Array = Data.MENU_ITEMS[id]["enhance"]
 		menu[id]["level"] = clampi(int(menu[id]["level"]), 0, enh.size())
@@ -1791,7 +1849,9 @@ func _validate() -> void:
 	for v in stats.get("locations_visited", []):
 		if v is String and Data.LOCATIONS.has(v) and not visited.has(v):
 			visited.append(v)
-	if not visited.has(location):
+	# a place counts as visited when a day opens there (set_location only plans the move), so
+	# loading a save made after a move pays no visit goal; a day already open here counts
+	if not visited.has(location) and (visited.is_empty() or day_committed()):
 		visited.append(location)
 	stats["locations_visited"] = visited
 	var clean := []
@@ -1801,8 +1861,15 @@ func _validate() -> void:
 			for k in ["day", "stage", "served", "portions", "passers", "dine_in", "left_wait", "lost_rival", "too_pricey", "sold_out", "queue_full", "crowd",
 					"no_item", "closing", "mood_great", "mood_ok", "mood_bad"]:
 				row[k] = maxi(0, int(_number(row.get(k, 0))))
-			for k in ["profit", "money", "revenue", "cogs", "rent", "wages", "spoil_cost", "satisfaction", "pop_delta", "popularity", "local_rep", "local_delta", "review"]:
+			for k in ["profit", "money", "revenue", "cogs", "rent", "wages", "spoil_cost", "promo_cost", "satisfaction", "pop_delta", "popularity", "local_rep", "local_delta", "review"]:
 				row[k] = _number(row.get(k, 0.0))
+			# the day's cash story (older rows have none; the report then shows only the books)
+			var raw_cash := _dictionary(row.get("cash", {}))
+			var cash := {}
+			if not raw_cash.is_empty():
+				for k in ["start", "revenue", "bills", "end", "other"] + TILL_KINDS:
+					cash[k] = _number(raw_cash.get(k, 0.0))
+			row["cash"] = cash
 			# version 6: the fame the day's guests brought and took (older rows: from the change)
 			var pd := float(row["pop_delta"])
 			var ld := float(row["local_delta"])

@@ -85,10 +85,11 @@ func can_sell(item: String) -> bool:
 ## Returns {sold, total, cogs, items (distinct, primary first), extras {id: n}, sweet, wished {kind: n}}.
 func settle(holder, item: String, portions: int, spend: float, wants: String, dine_in: bool,
 		weather_id: String, rng: RandomNumberGenerator) -> Dictionary:
-	var price := float(Game.menu[item]["price"])
+	# at a table the dish costs its table price (whole dirhams, shown on the dish sheet)
+	var price := Economy.table_price(float(Game.menu[item]["price"]), spend)
 	var unit := Game.unit_cost(item)
-	var sold := sell(holder, item, portions, price * spend)
-	var out := {"sold": sold, "total": price * spend * sold, "cogs": unit * sold, "items": [item], "extras": {}, "sweet": false, "wished": {}}
+	var sold := sell(holder, item, portions, price)
+	var out := {"sold": sold, "total": price * sold, "cogs": unit * sold, "items": [item], "extras": {}, "sweet": false, "wished": {}}
 	if sold <= 0 or wants != "food":
 		return out
 	var bonus := Economy.ADDON_DINE_BONUS if dine_in else 0.0

@@ -368,7 +368,7 @@ func _place_neon() -> void:
 		_size_neon(0.6 * FoodTruck.SCALE / CART_SCALE, 66, 0.0026 * FoodTruck.SCALE / CART_SCALE)
 	elif stall:
 		# the canopy board is built by the Plot in plot space (stand scale 0.72)
-		_neon.position = Vector3(0, 1.14 / 0.72, 0.52 / 0.72)
+		_neon.position = Vector3(0, 1.17 / 0.72, 0.52 / 0.72)
 		_size_neon(0.82 / 0.72, 72, 0.0026 / 0.72)
 	else:
 		_neon.position = Vector3(0, 1.32, 0.40)

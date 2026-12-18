@@ -143,7 +143,9 @@ static func greedy() -> int:
 ## caller never reads or leaves stale entries). Returns:
 ##   cands: [{kind, id, where, cost, net (cost less a goal reward), gain (AED a day), payback
 ##     (days), score (gain / net), affordable (today, keeping the cash buffer), ok (pays back
-##     inside its horizon)}] in the order considered (far-off purchases are left out);
+##     inside its horizon), reward (a goal's share in it), goal_done (buying it alone completes
+##     that goal), trip (a move's one-day goal reward in gain, not a daily figure)}] in the
+##     order considered (far-off purchases are left out);
 ##   best: the affordable "ok" candidate with the highest score ({} = none), score: its score;
 ##   save / save_for: the best score among "ok" candidates a few days of saving away;
 ##   buffer: the cash kept back; horizon: the payback horizon multiplier.
@@ -171,8 +173,9 @@ static func rank(left: Array = [], cache = null, as_priced: bool = false) -> Dic
 	var earning := _recent_profit(base_profit)
 	# bonus = extra profit the day itself brings (a trip that completes a goal); reward = a
 	# step on the goal ladder: the reward pays part of the price and, spread over a month,
-	# counts as daily gain even when the estimate sees none
-	var consider := func(kind: String, id: String, cost: float, ctx: Dictionary, max_payback: float, where: String = "", bonus: float = 0.0, reward: float = 0.0) -> void:
+	# counts as daily gain even when the estimate sees none; goal_done = buying it completes the
+	# goal (false for one step of several: the advisor then never says the goal pays it back)
+	var consider := func(kind: String, id: String, cost: float, ctx: Dictionary, max_payback: float, where: String = "", bonus: float = 0.0, reward: float = 0.0, goal_done: bool = true) -> void:
 		if cost <= 0.0:
 			return
 		if kind == "move" and id in left:
@@ -212,7 +215,10 @@ static func rank(left: Array = [], cache = null, as_priced: bool = false) -> Dic
 		pick["cands"].append({"kind": kind, "id": id, "where": where, "cost": cost, "net": net, "gain": gain,
 			"payback": payback, "score": score, "affordable": short <= 0.0, "ok": ok, "category": category(kind, id),
 			"happy": happy, "fame_value": fame_value, "saving": bonus if kind == "station" and id == "coldbox" else 0.0,
-			"reward": reward})
+			"reward": reward, "goal_done": goal_done and reward > 0.0,
+			# a move's bonus is one day's event (a goal the trip completes, or one forfeited by
+			# leaving), not a daily figure: the advisor reads the estimate's own difference
+			"trip": bonus if kind == "move" else 0.0})
 		if not ok:
 			return
 		if short > 0.0:
@@ -255,7 +261,7 @@ static func rank(left: Array = [], cache = null, as_priced: bool = false) -> Dic
 				var sid := String(req["station"])
 				var missing := int(req["n"]) - Game.station_level(sid)
 				if Game.station_lock_reason(sid) == "" and missing > 0:
-					consider.call("station", sid, Game.station_cost(sid), station_ctx.call(sid), 400.0, "", station_bonus.call(sid), reward / missing)
+					consider.call("station", sid, Game.station_cost(sid), station_ctx.call(sid), 400.0, "", station_bonus.call(sid), reward / missing, missing == 1)
 			"dish_level":
 				# the cheapest next upgrade of a dish on sale
 				var cheapest := ""
@@ -267,11 +273,13 @@ static func rank(left: Array = [], cache = null, as_priced: bool = false) -> Dic
 							low = c
 							cheapest = iid
 				if cheapest != "":
-					consider.call("enhance", cheapest, low, Game.what_if({"enhance": cheapest}), 400.0, "", 0.0, reward)
+					consider.call("enhance", cheapest, low, Game.what_if({"enhance": cheapest}), 400.0, "", 0.0, reward,
+						int(Game.menu[cheapest]["level"]) + 1 >= int(req["n"]))
 			"stage":
 				if Game.stage_lock_reason() == "" and Game.stage_tier() < int(req["n"]):
 					var nd := Game.next_stage_def()
-					consider.call("stage", nd["id"], float(nd["cost"]), Game.what_if({"stage": Game.stage_tier() + 1}), 400.0, "", 0.0, reward)
+					consider.call("stage", nd["id"], float(nd["cost"]), Game.what_if({"stage": Game.stage_tier() + 1}), 400.0, "", 0.0, reward,
+						Game.stage_tier() + 1 >= int(req["n"]))
 			"location", "location_any":
 				# a day somewhere else is worth it when the reward covers what that day loses
 				var ids: Array = req.get("ids", [req.get("id", "")])
@@ -284,7 +292,8 @@ static func rank(left: Array = [], cache = null, as_priced: bool = false) -> Dic
 			"day_dine_in":
 				# diners need chairs
 				if Game.station_available("seating") and Game.station_lock_reason("seating") == "" and Game.terrace_seats() < 4:
-					consider.call("station", "seating", Game.station_cost("seating"), Game.what_if({"stations": {"seating": Game.station_level("seating") + 1}}), 400.0, "", 0.0, reward)
+					# chairs are a step: the goal still needs the diners on one day
+					consider.call("station", "seating", Game.station_cost("seating"), Game.what_if({"stations": {"seating": Game.station_level("seating") + 1}}), 400.0, "", 0.0, reward, false)
 			"item_unlocked":
 				var iid := String(req["id"])
 				if not Game.menu[iid]["unlocked"] and Game.item_available(iid):
@@ -292,7 +301,8 @@ static func rank(left: Array = [], cache = null, as_priced: bool = false) -> Dic
 				elif not Game.menu[iid]["unlocked"]:
 					var need := Game.required_station(Data.MENU_ITEMS[iid])
 					if need != "" and Game.station_lock_reason(need) == "":
-						consider.call("station", need, Game.station_cost(need), Game.what_if({"stations": {need: 1}, "unlock": iid}), 400.0, "", 0.0, reward)
+						# the station is a step: the dish still has to be put on the menu
+						consider.call("station", need, Game.station_cost(need), Game.what_if({"stations": {need: 1}, "unlock": iid}), 400.0, "", 0.0, reward, false)
 	for id in Game.active_stations():
 		if Game.station_lock_reason(id) != "":
 			continue
@@ -431,7 +441,13 @@ static func _priced(overrides: Dictionary, cache: Dictionary) -> Dictionary:
 ## quality, campaigns and moves reach).
 static func category(kind: String, id: String) -> String:
 	match kind:
-		"station": return String(Data.STATION_CATEGORY.get(id, "capacity"))
+		"station":
+			var cat := String(Data.STATION_CATEGORY.get(id, "capacity"))
+			# a "quality" station that makes nobody happier (the lights: evening passers only)
+			# brings people in: it is reach, and is never worded as happier guests
+			if cat == "quality" and not raises_satisfaction(kind, id):
+				return "reach"
+			return cat
 		"stage": return "capacity"
 		"item", "enhance": return "quality"
 	return "reach"

@@ -9,7 +9,7 @@ uniform float walk_center = 0.25;
 uniform float walk_half_width = 0.42;
 uniform bool mosaic = false;
 // the street's shared render-and-sand grain (ModelLib.GRAIN), in world metres
-uniform sampler2D grain_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform sampler2D grain_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float grain_scale = 0.55;
 
 varying vec2 ground;

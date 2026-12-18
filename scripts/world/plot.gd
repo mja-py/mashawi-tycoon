@@ -139,12 +139,14 @@ func apply(state: Dictionary) -> void:
 		any = true
 	# from neon signage up the neon replaces the painted name (one name per stand, never two)
 	var neon := _tier(stations, "signage") >= 3
+	# A fixed stand's batched board backs its neon frame, so its fascia goes whole (the frame
+	# would cut into it). The stall and the truck keep the charcoal panel and lose only the
+	# lettering, so their neon never floats in the air.
 	if _alive(_board):
 		_board.visible = not neon
-	if _alive(_stall_board):
-		_stall_board.visible = not neon
-	if _alive(_truck_board):
-		_truck_board.visible = not neon
+	for board in [_stall_board, _truck_board]:
+		if _alive(board):
+			PlotBuilders.show_lettering(board, not neon)
 	cart.set_neon(neon and stage < FIXED)
 	if _alive(_helper):
 		# a second pair of hands once the grill or the counter is busy enough

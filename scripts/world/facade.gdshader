@@ -1,4 +1,7 @@
 shader_type spatial;
+// Kenney's models are double-sided and some are open shells (lamp hoods, recesses): keep
+// their inside faces, as their own materials drew them.
+render_mode cull_disabled;
 // The surface of every batched imported model (Kenney buildings, roads, street furniture).
 // Kenney's kits colour each face from a small gradient palette, which reads as untextured
 // plastic. This keeps the palette colour and adds what a real street has:
@@ -22,7 +25,8 @@ uniform sampler2D palette : source_color, filter_linear_mipmap, hint_default_whi
 // shared palette as sRGB while desktop GL may not, so a threshold on colour moves per renderer.
 uniform sampler2D classes : hint_default_black, filter_linear_mipmap;
 uniform vec4 base_color : source_color = vec4(1.0);
-uniform sampler2D grain : hint_default_white, filter_linear_mipmap, repeat_enable;
+// source_color like StandardMaterial3D's albedo, so boxes, buildings and paving share one grain
+uniform sampler2D grain : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float grain_scale = 0.55;
 uniform float grain_strength = 1.0;
 uniform float stone = 0.0;

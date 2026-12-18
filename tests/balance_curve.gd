@@ -363,8 +363,10 @@ func _setup_place(tier: int, location: String, pop: float) -> void:
 		game.menu[id]["enabled"] = on
 		game.menu[id]["recipe"] = {"meat": 3, "veg": 3, "sauce": 2}
 		game.menu[id]["level"] = mini(tier, data.MENU_ITEMS[id]["enhance"].size())
+	# a 5000-unit store was bought in the biggest packs: the bulk rate
 	for id in data.INGREDIENTS:
 		game.inventory[id] = 5000
+		game.avg_cost[id] = data.reference_unit_price(id)
 	game.clamp_prices()
 	autoplayer.prices()
 

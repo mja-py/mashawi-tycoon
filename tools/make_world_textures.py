@@ -10,7 +10,8 @@ Three layers, all subtle (the street is stylised, not photographic):
   * blotches  - sun-bleached and dusty patches a metre or two across
   * mottle    - the trowel and render texture of plaster and concrete
   * grain     - sand and aggregate, a pixel or two
-Values sit around 0.94 (white = 1.0) so a tinted surface loses only a few percent.
+Values sit around 0.94 (white = 1.0, after the sRGB decode every reader applies) so a
+tinted surface loses only a few percent.
 
 It also writes assets/textures/world/buildings-classes.png: for each texel of the Kenney city
 kit's palette (assets/models/buildings/Textures/colormap.png) what material it stands for,
@@ -78,7 +79,11 @@ def main():
     v = np.clip(v, 0.80, 1.0)
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, "grain.png")
-    Image.fromarray(np.round(v * 255.0).astype(np.uint8), mode="L").save(path, optimize=True)
+    # Every reader decodes the file as sRGB (StandardMaterial3D's albedo, and the facade and
+    # paving shaders' source_color samplers), so store the sRGB encoding of the linear
+    # multiplier we want: all three surfaces then lose the same few percent.
+    enc = np.where(v <= 0.0031308, v * 12.92, 1.055 * np.power(v, 1.0 / 2.4) - 0.055)
+    Image.fromarray(np.round(enc * 255.0).astype(np.uint8), mode="L").save(path, optimize=True)
     # seam check: the texture must wrap without a visible step at the edges
     a = v.astype(np.float64)
     seam = max(np.abs(a[0, :] - a[-1, :]).mean(), np.abs(a[:, 0] - a[:, -1]).mean())

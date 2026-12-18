@@ -344,9 +344,10 @@ const STATION_CATEGORY := {
 	"counter": "capacity", "grill": "capacity", "doner": "capacity", "fryer": "capacity", "karak": "capacity",
 	"sweets": "capacity", "juice": "capacity", "seating": "capacity", "valet": "capacity", "staffroom": "capacity",
 	"office": "capacity",
-	"music": "quality", "shade": "quality", "majlis": "quality", "washroom": "quality", "lights": "quality",
+	"music": "quality", "shade": "quality", "majlis": "quality", "washroom": "quality",
 	"coldbox": "freshness",
-	"signage": "reach",
+	# the lights bring evening passers; they make nobody happier
+	"signage": "reach", "lights": "reach",
 }
 
 ## Older saves bought these one-off upgrades and vehicles; load_game() turns them into
@@ -529,6 +530,17 @@ static func reference_unit_price(ingredient: String) -> float:
 	for p in packs:
 		best = minf(best, float(p[1]) / float(p[0]))
 	return best
+
+## What one unit costs from the smallest pack: the honest price of an ingredient never
+## bought yet (a new stand tops up with small packs), so a dish's cost is not shown at the
+## bulk rate only the biggest packs earn (Game.ingredient_cost).
+static func starter_unit_price(ingredient: String) -> float:
+	var packs: Array = INGREDIENTS[ingredient]["packs"]
+	var small: Array = packs[0]
+	for p in packs:
+		if int(p[0]) < int(small[0]):
+			small = p
+	return float(small[1]) / float(small[0])
 
 ## Highest price multiple of the base price allowed at a location (see PRICE_CAP_BASE).
 static func price_cap_mult(loc: Dictionary, stage: Dictionary = {}) -> float:

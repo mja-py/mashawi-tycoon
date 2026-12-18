@@ -163,6 +163,7 @@ func _apply_dev_flags() -> void:
 		Game.forecast = Game.weather
 	if DevTools.has("money"):
 		Game.money = float(DevTools.get_flag("money"))
+		Game.till = {"start": Game.money}
 	if DevTools.has("lang"):
 		Loc.lang = DevTools.get_flag("lang")
 		TranslationServer.set_locale(Loc.lang)
