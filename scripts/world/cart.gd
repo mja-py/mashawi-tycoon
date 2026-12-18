@@ -28,6 +28,8 @@ var _roof: Node3D
 var _truck := false
 var _upgrades: Dictionary = {}
 var _grill_glow: MeshInstance3D
+## Warm light strips under the roof edges, lit at night.
+var _strips: Array = []
 ## What is on show follows the stock (the Plot shares this one and adds its stations).
 var food := FoodDisplay.new()
 var _serving := false
@@ -38,56 +40,50 @@ func _ready() -> void:
 func _build() -> void:
 	_body = Node3D.new()
 	add_child(_body)
-	var red := Color(0.52, 0.13, 0.16)
 	var cream := Color(0.97, 0.92, 0.80)
 	var wood := Color(0.50, 0.33, 0.18)
 	var gold := Color(0.85, 0.66, 0.25)
 	var dark := Color(0.16, 0.14, 0.13)
-	var teal := Color("164d52")
 	# wheels
 	for sx in [-0.5, 0.5]:
 		var w := ModelLib.cylinder(_body, 0.11, 0.06, Vector3(sx, 0.11, 0.12), dark)
 		w.rotation.z = PI / 2
 		_wheels.append(w)
-	_skirt = ModelLib.box(_body, Vector3(1.06, 0.14, 0.5), Vector3(0, 0.07, 0), wood.darkened(0.2))
+	_skirt = ModelLib.box(_body, Vector3(1.06, 0.14, 0.5), Vector3(0, 0.07, 0), PlotBuilders.CHARCOAL)
 	_skirt.visible = false
-	# chassis + counter
-	_chassis.append(ModelLib.box(_body, Vector3(1.1, 0.42, 0.55), Vector3(0, 0.34, 0), teal))
-	ModelLib.box(_body, Vector3(1.1, 0.14, 0.56), Vector3(0, 0.48, 0), cream)
-	ModelLib.box(_body, Vector3(1.2, 0.04, 0.66), Vector3(0, 0.57, 0), wood)
-	ModelLib.box(_body, Vector3(1.22, 0.02, 0.03), Vector3(0, 0.585, 0.33), gold)
-	ModelLib.box(_body, Vector3(1.12, 0.03, 0.02), Vector3(0, 0.42, 0.285), gold)
-	# Teak slats, brass corners and a tiny skewer seal make the cart recognisable
-	# without textures, normal maps or extra downloads.
-	for x in [-0.48, -0.36, -0.24, 0.24, 0.36, 0.48]:
-		ModelLib.box(_body, Vector3(0.012, 0.22, 0.014), Vector3(x, 0.28, 0.283), teal.lightened(0.18))
-	for x in [-0.53, 0.53]:
-		ModelLib.box(_body, Vector3(0.025, 0.36, 0.025), Vector3(x, 0.3, 0.284), gold)
-	# the painted brass medallion; the plain disc stands in when the art is missing
-	if PlotBuilders.painted(_body, Vector3(0, 0.29, 0.292), "emblem", 0.24) == null:
-		var seal := ModelLib.cylinder(_body, 0.09, 0.012, Vector3(0, 0.29, 0.29), gold)
-		seal.rotation.x = PI / 2
+	# A present-day Dubai street cart (Souk Al Seef, the Meraas waterfronts): a charcoal
+	# steel body clad in teak slats, a pale stone counter edged in brass, a flat roof with a
+	# sand shade sail, and one fascia carrying the name in Arabic over English.
+	_chassis.append(ModelLib.box(_body, Vector3(1.1, 0.42, 0.55), Vector3(0, 0.34, 0), PlotBuilders.CHARCOAL))
+	# teak cladding across the front, every other slat a shade lighter like real timber
+	var slats := 19
+	var slat_w := 1.04 / slats
+	for i in range(slats):
+		var x := -0.52 + slat_w * (i + 0.5)
+		var tone := PlotBuilders.TEAK if i % 3 != 1 else PlotBuilders.TEAK_LIGHT
+		ModelLib.box(_body, Vector3(slat_w - 0.01, 0.31, 0.016), Vector3(x, 0.30, 0.282), tone)
+	# brass rails: a kick line low, a rule under the counter lip
+	ModelLib.box(_body, Vector3(1.1, 0.012, 0.02), Vector3(0, 0.155, 0.29), PlotBuilders.BRASS)
+	ModelLib.box(_body, Vector3(1.1, 0.012, 0.02), Vector3(0, 0.468, 0.29), PlotBuilders.BRASS)
+	# stone counter with a brass nosing
+	ModelLib.box(_body, Vector3(1.2, 0.04, 0.66), Vector3(0, 0.57, 0), PlotBuilders.STONE_TOP)
+	ModelLib.box(_body, Vector3(1.22, 0.02, 0.02), Vector3(0, 0.575, 0.335), PlotBuilders.BRASS)
 	# posts and roof (hidden when selling from a truck, which brings its own)
 	_roof = Node3D.new()
 	_body.add_child(_roof)
 	for sx in [-0.52, 0.52]:
 		for sz in [-0.25, 0.25]:
-			ModelLib.box(_roof, Vector3(0.035, 0.6, 0.035), Vector3(sx, 0.88, sz), dark)
-	var roof := ModelLib.box(_roof, Vector3(1.25, 0.05, 0.72), Vector3(0, 1.2, 0.0), red)
-	roof.rotation.x = deg_to_rad(6)
-	PlotBuilders.stripes(roof, 1.25, 0.72)
-	for i in range(7):
-		ModelLib.box(_roof, Vector3(0.17, 0.065, 0.025), Vector3(-0.54 + i * 0.18, 1.14, 0.36), red if i % 2 == 0 else cream)
-	# big awning (upgrade)
+			ModelLib.box(_roof, Vector3(0.03, 0.62, 0.03), Vector3(sx, 0.88, sz), PlotBuilders.CHARCOAL)
+	var roof := PlotBuilders.shade_roof(_roof, Vector2(1.25, 0.72), Vector3(0, 1.2, 0.0), 4.0)
+	_strips.append(roof["strip"])
+	# big awning (upgrade): a second sail reaching out over the queue
 	_awning_big = Node3D.new()
 	_body.add_child(_awning_big)
-	var canvas := ModelLib.box(_awning_big, Vector3(1.5, 0.04, 0.5), Vector3(0, 1.14, 0.58), red)
-	canvas.rotation.x = deg_to_rad(14)
-	PlotBuilders.stripes(canvas, 1.5, 0.5)
+	var sail := PlotBuilders.shade_roof(_awning_big, Vector2(1.5, 0.5), Vector3(0, 1.13, 0.6), 12.0)
+	_strips.append(sail["strip"])
 	_awning_big.visible = false
-	# menu board on the roof front
-	ModelLib.box(_roof, Vector3(0.9, 0.22, 0.03), Vector3(0, 1.32, 0.36), cream)
-	_title = PlotBuilders.name_board(_roof, Vector3(0, 1.33, 0.385), 1.0, 72, 0.0028)
+	# the name, standing on the roof's front edge
+	_title = PlotBuilders.name_board(_roof, Vector3(0, 1.355, 0.385), 0.92)
 	# rotating spit
 	_spit = Node3D.new()
 	_spit.position = Vector3(-0.33, 0.59, -0.05)
@@ -336,7 +332,7 @@ func _build() -> void:
 	# so hiding them never leaves stray geometry floating in the truck or stall.
 	ModelLib.batch_primitives(_body, [_roof, _awning_big, _speaker, _fridge, _spit, _skirt, _grill_glow] + _chassis + _wheels, false)
 	for group in [_roof, _awning_big, _speaker, _fridge]:
-		ModelLib.batch_primitives(group)
+		ModelLib.batch_primitives(group, _strips)
 
 func preview_crew(active: bool) -> void:
 	# A serving gesture is a one-shot: looping it snaps the arm back every cycle.
@@ -432,6 +428,8 @@ func apply_upgrades(upgrades: Dictionary) -> void:
 	_update_width()
 
 func set_night(is_night: bool) -> void:
+	for s in _strips:
+		PlotBuilders.strip_night(s, is_night)
 	_neon_light.visible = is_night and _neon.visible
 	PlotBuilders.neon_night(_neon, is_night)
 

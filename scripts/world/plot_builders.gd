@@ -1,6 +1,6 @@
 class_name PlotBuilders
 extends RefCounted
-## Shared pieces for the stand and the plot build-out (canopy stripes, name boards,
+## Shared pieces for the stand and the plot build-out (shade-sail roofs, the name fascia,
 ## mangals, smoke, string lights, lanterns). All static; callers own the nodes.
 
 ## Every model the plot spawns, so tools/unused_assets.sh sees them as used.
@@ -37,13 +37,6 @@ static func no_shadow(n: Node) -> void:
 		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for c in n.get_children():
 		no_shadow(c)
-
-## Cream stripes across a canopy box of size w x d (children of the canopy mesh).
-static func stripes(roof: Node3D, w: float, d: float, col: Color = Color(0.97, 0.93, 0.82), h: float = 0.052) -> void:
-	var n := int(w / 0.18)
-	for i in range(n):
-		if i % 2 == 1:
-			ModelLib.box(roof, Vector3(0.18, h, d), Vector3(-w / 2 + 0.09 + i * 0.18, 0.0, 0.0), col)
 
 static var _sign_textures := {}
 
@@ -101,14 +94,120 @@ static func neon_night(sign: Node3D, night: bool, day_outline: int = 6) -> void:
 	elif sign is Label3D:
 		(sign as Label3D).outline_size = 16 if night else day_outline
 
-## The stand's painted name board, `width` wide: the sign art when the language has one,
-## otherwise the plain lettering.
-static func name_board(parent: Node3D, pos: Vector3, width: float, font_size: int, pixel_size: float,
-		color: Color = Color(0.45, 0.1, 0.1)) -> Node3D:
-	var art := painted(parent, pos, "board", width)
-	if art:
-		return art
-	return PlotBuilders.sign(parent, pos, font_size, pixel_size, "ui.sign", color)
+## The stand's name: a slim charcoal fascia carrying one trade name, Arabic above English,
+## as Dubai's shopfront rules ask (one name, horizontal, Arabic first). The lettering is
+## live text in the game's font, so it is sharp at any size, shaped correctly in Arabic and
+## unlit like a backlit sign. It reads the same whatever language the player chose: a real
+## sign does not change with your phone. `pos` is the face of the panel; the panel itself
+## sits just behind it. Returns the node holding the whole sign.
+## `band_h` fixes the panel's height where the stand has a band for it (kiosk, restaurant);
+## otherwise the panel keeps the fascia's own proportion.
+static func name_board(parent: Node3D, pos: Vector3, width: float, band_h: float = 0.0) -> Node3D:
+	var height := band_h if band_h > 0.0 else width * FASCIA_ASPECT
+	var n := Node3D.new()
+	n.name = "NameFascia"
+	n.position = pos
+	parent.add_child(n)
+	# panel, brass rules top and bottom, a timber cap that ties it to the stand's slats
+	ModelLib.box(n, Vector3(width, height, 0.026), Vector3(0, 0, -0.016), CHARCOAL)
+	ModelLib.box(n, Vector3(width, 0.008, 0.03), Vector3(0, height * 0.5 - 0.004, -0.014), BRASS)
+	ModelLib.box(n, Vector3(width, 0.008, 0.03), Vector3(0, -height * 0.5 + 0.004, -0.014), BRASS)
+	ModelLib.box(n, Vector3(width + 0.02, 0.016, 0.05), Vector3(0, height * 0.5 + 0.008, -0.02), TEAK)
+	var ar := _fascia_line(n, _trade_name("ar"), Vector3(0, height * 0.19, 0.0), height * 0.64, width * 0.62, IVORY, 0.0, 9)
+	ar.name = "Arabic"
+	var en := _fascia_line(n, _trade_name("en"), Vector3(0, -height * 0.32, 0.0), height * 0.20, width * 0.42, BRASS_LIGHT, 0.34, 3)
+	en.name = "English"
+	return n
+
+## Width to height of the name fascia.
+const FASCIA_ASPECT := 0.34
+const CHARCOAL := Color("2a2623")
+const TEAK := Color("8c5a36")
+const TEAK_LIGHT := Color("a8724a")
+const BRASS := Color("b8914a")
+const BRASS_LIGHT := Color("d9b56d")
+const IVORY := Color("f4ead6")
+const SAIL := Color("e8dcc4")
+const STONE_TOP := Color("c9bba5")
+
+## The stand's trade name in one script, from the strings table whatever the player's language.
+static func _trade_name(locale: String) -> String:
+	var t := TranslationServer.get_translation_object(locale)
+	var s := String(t.get_message("ui.sign")) if t else ""
+	if s.is_empty():
+		s = "مشاوي" if locale == "ar" else "MASHAWI"
+	return s
+
+static var _spaced_font: FontVariation
+
+## One line of lettering fitted inside `max_w` x `cap_h` metres. `spacing` opens the
+## letters (a fraction of the height), which suits Latin capitals and never Arabic.
+static func _fascia_line(parent: Node3D, text: String, pos: Vector3, cap_h: float, max_w: float, col: Color,
+		spacing: float = 0.0, weight: int = 0) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	var font: Font = UiTheme.font()
+	var font_size := 96
+	if spacing > 0.0:
+		if _spaced_font == null:
+			_spaced_font = FontVariation.new()
+			_spaced_font.base_font = font
+			_spaced_font.spacing_glyph = int(font_size * spacing * 0.5)
+		font = _spaced_font
+	l.font = font
+	l.font_size = font_size
+	# an outline in the letter's own colour thickens the strokes, like a heavier cut of the font
+	l.outline_size = weight
+	l.outline_modulate = col
+	l.modulate = col
+	l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Fit by measured size: the line's ink height is about the font size, its width the string's.
+	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var px := cap_h / float(font_size)
+	if size.x * px > max_w:
+		px = max_w / size.x
+	l.pixel_size = px
+	l.position = pos
+	parent.add_child(l)
+	return l
+
+## A modern flat roof: a sand shade sail stretched in a slim charcoal steel frame, with a
+## teak edge on the front and a warm light strip tucked under it (lit at night by the caller
+## through `strip`'s material). `size` is width x depth, `pos` its centre, `tilt` the pitch
+## towards the street in degrees. Returns {"node", "strip"}.
+static func shade_roof(parent: Node3D, size: Vector2, pos: Vector3, tilt: float = 4.0, sail: Color = SAIL) -> Dictionary:
+	var n := Node3D.new()
+	n.position = pos
+	n.rotation.x = deg_to_rad(tilt)
+	parent.add_child(n)
+	var w := size.x
+	var d := size.y
+	var rail := 0.028
+	ModelLib.box(n, Vector3(w - rail, 0.018, d - rail), Vector3(0, 0.0, 0), sail)
+	# the sail sags a little between the rails: a shallow darker crease down its middle
+	ModelLib.box(n, Vector3(w * 0.82, 0.004, 0.012), Vector3(0, 0.010, 0), sail.darkened(0.08))
+	for z in [-d * 0.5, d * 0.5]:
+		ModelLib.box(n, Vector3(w, 0.034, rail), Vector3(0, 0.004, z), CHARCOAL)
+	for x in [-w * 0.5, w * 0.5]:
+		ModelLib.box(n, Vector3(rail, 0.034, d), Vector3(x, 0.004, 0), CHARCOAL)
+	# teak fascia on the street edge
+	ModelLib.box(n, Vector3(w + 0.01, 0.05, 0.016), Vector3(0, -0.012, d * 0.5 + 0.02), TEAK)
+	var strip := ModelLib.box(n, Vector3(w * 0.9, 0.008, 0.012), Vector3(0, -0.04, d * 0.5 + 0.004), Color("ffd9a0"))
+	strip.material_override = ModelLib.flat_material_unique(Color("ffd9a0"), 0.0)
+	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return {"node": n, "strip": strip}
+
+## The light strip under a roof edge: dark by day, a warm glow at night.
+static func strip_night(strip: MeshInstance3D, night: bool) -> void:
+	if strip == null or not is_instance_valid(strip):
+		return
+	var m := strip.material_override as StandardMaterial3D
+	if m == null:
+		return
+	m.emission_enabled = night
+	m.emission = Color("ffcf8a")
+	m.emission_energy_multiplier = 2.6 if night else 0.0
+	m.albedo_color = Color("ffd9a0") if night else Color("8f8172")
 
 ## Plain lettering on a board (Order / Pickup, and the name without sign art).
 static func sign(parent: Node3D, pos: Vector3, font_size: int, pixel_size: float, key: String = "ui.sign",

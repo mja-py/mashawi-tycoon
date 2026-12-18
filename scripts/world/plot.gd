@@ -41,7 +41,8 @@ const ENTRY_X := -0.35
 const DECK_Y := 0.018
 
 const CREAM := Color(0.96, 0.9, 0.78)
-const TRIM := Color(0.52, 0.13, 0.16)
+## Kiosk base, parapets and counter trim: the brand's charcoal steel (the clay red read as a 1970s diner).
+const TRIM := Color("2a2623")
 const TILE := Color(0.55, 0.75, 0.72)
 const FLOOR := Color(0.36, 0.3, 0.26)
 const STEEL := Color(0.72, 0.74, 0.76)
@@ -56,6 +57,8 @@ var _night_set := false
 var _lights: Array = []
 var _lanterns: Array = []
 var _bulbs: Array = []
+## Warm light strips under shade-sail roof edges, lit at night.
+var _strips: Array = []
 var _neon: Array = []
 var _night_only: Array = []
 var _spits: Array = []
@@ -229,7 +232,7 @@ static func _alive(n) -> bool:
 
 func _prune() -> void:
 	food.prune()
-	for arr in [_lights, _lanterns, _bulbs, _neon, _night_only, _spits, _fans, _smokes, _crew]:
+	for arr in [_lights, _lanterns, _bulbs, _strips, _neon, _night_only, _spits, _fans, _smokes, _crew]:
 		for i in range(arr.size() - 1, -1, -1):
 			if not _alive(arr[i]):
 				arr.remove_at(i)
@@ -412,6 +415,8 @@ func set_night(is_night: bool) -> void:
 	_night = is_night
 	_night_set = true
 	cart.set_night(is_night)
+	for strip in _strips:
+		PlotBuilders.strip_night(strip, is_night)
 	_prune()
 	for l in _lights:
 		l.visible = is_night
@@ -488,19 +493,13 @@ func _build_cart_court(n: Node3D, paved: bool) -> void:
 func _build_stall(n: Node3D) -> void:
 	n.position = STAND_POS
 	var b := MeshBatch.new()
+	# Slim charcoal steel posts and a sand shade sail, as on the Al Seef waterfront today.
 	for sx in [-0.62, 0.62]:
 		for sz in [-0.17, 0.4]:
-			PlotBuilders.post(b, Vector3(sx, 0, sz), 1.0 + (0.05 if sz < 0 else 0.0), PlotBuilders.WOOD, 0.035)
-	var canopy := ModelLib.box(n, Vector3(1.42, 0.03, 0.78), Vector3(0, 1.03, 0.11), PlotBuilders.RED)
-	canopy.rotation.x = deg_to_rad(5)
-	PlotBuilders.stripes(canopy, 1.42, 0.78, Color(0.97, 0.93, 0.82), 0.032)
-	# scalloped valance at the front
-	for i in range(8):
-		b.add_box(Vector3(0.16, 0.06, 0.01), PlotBuilders.RED if i % 2 == 0 else PlotBuilders.CREAM,
-			_at(Vector3(-0.63 + i * 0.18, 0.98, 0.505)))
-	b.add_box(Vector3(1.0, 0.17, 0.03), PlotBuilders.CREAM, _at(Vector3(0, 1.14, 0.48)))
-	b.add_box(Vector3(1.04, 0.02, 0.035), PlotBuilders.GOLD, _at(Vector3(0, 1.235, 0.48)))
-	_stall_board = PlotBuilders.name_board(n, Vector3(0, 1.15, 0.5), 1.08, 72, 0.0026)
+			PlotBuilders.post(b, Vector3(sx, 0, sz), 1.0 + (0.05 if sz < 0 else 0.0), PlotBuilders.CHARCOAL, 0.03)
+	var roof := PlotBuilders.shade_roof(n, Vector2(1.42, 0.78), Vector3(0, 1.03, 0.11), 5.0)
+	_strips.append(roof["strip"])
+	_stall_board = PlotBuilders.name_board(n, Vector3(0, 1.17, 0.5), 1.0)
 	_light(n, Vector3(0, 0.90, 0.52), Color("ffd39d"), 0.90, 1.60)
 	# A-board menu: two leaning boards
 	var ab := Node3D.new()
@@ -601,9 +600,8 @@ func _build_mobile_equipment(n: Node3D, station: String, t: int) -> void:
 			hinge.position = Vector3(1.305, 1.055, -0.035)
 			hinge.rotation.y = PI / 2.0
 			n.add_child(hinge)
-			var canopy := ModelLib.box(hinge, Vector3(0.72, 0.019, depth), Vector3(0, -0.018, depth * 0.5), Color("bbab86"))
+			var canopy := ModelLib.box(hinge, Vector3(0.72, 0.019, depth), Vector3(0, -0.018, depth * 0.5), PlotBuilders.SAIL)
 			canopy.rotation.x = 0.12
-			PlotBuilders.stripes(canopy, 0.72, depth, FoodTruck.ENAMEL, 0.021)
 			ModelLib.box(hinge, Vector3(0.75, 0.043, 0.033), Vector3.ZERO, FoodTruck.DARK_TEAL)
 			for x in [-0.29, 0.29]:
 				var from := Vector3(x, -0.11, 0)
@@ -804,9 +802,9 @@ func _build_kiosk(n: Node3D) -> void:
 	var board_z := K_FRONT + 0.06
 	var board_cap := Vector3(1.54, 0.03, 0.06)
 	var board_cap_y := K_H + 0.355
-	b.add_box(board_size, CREAM, _at(Vector3(K_X, board_y, board_z)))
-	b.add_box(board_cap, PlotBuilders.WOOD if house else TRIM, _at(Vector3(K_X, board_cap_y, board_z)))
-	_board = PlotBuilders.name_board(n, Vector3(K_X, board_y + 0.01, K_FRONT + 0.115), 1.56, 96, 0.0032)
+	b.add_box(board_size, PlotBuilders.CHARCOAL, _at(Vector3(K_X, board_y, board_z)))
+	b.add_box(board_cap, PlotBuilders.TEAK, _at(Vector3(K_X, board_cap_y, board_z)))
+	_board = PlotBuilders.name_board(n, Vector3(K_X, board_y, K_FRONT + 0.115), 1.5, board_size.y)
 	_crew_member(n, true, Vector3(K_X - 0.36, CREW_Y, -0.22), 15)
 	_helper = _crew_member(n, false, Vector3(K_X + 0.36, CREW_Y, -0.24), -15)
 	if house:

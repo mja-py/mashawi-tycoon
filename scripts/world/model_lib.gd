@@ -48,10 +48,17 @@ static func animation_player(root: Node) -> AnimationPlayer:
 	return player
 
 static func spawn_guest(id: String, parent: Node, pos := Vector3.ZERO, height := 0.66) -> Node3D:
+	var actor: Node3D
 	if GUEST_VARIANTS.has(id):
 		var variant: Dictionary = GUEST_VARIANTS[id]
-		return _spawn_appearance(variant["base"], variant["appearance"], parent, pos, 0, height)
-	return spawn("customers/" + id, parent, pos, 0, height / float(GUEST_HEIGHTS[id]))
+		actor = _spawn_appearance(variant["base"], variant["appearance"], parent, pos, 0, height)
+	else:
+		actor = spawn("customers/" + id, parent, pos, 0, height / float(GUEST_HEIGHTS[id]))
+	GroundShade.attach(actor, height * SHADE_PER_HEIGHT)
+	return actor
+
+## A person's contact patch on the ground, as a share of their height.
+const SHADE_PER_HEIGHT := 0.5
 
 ## Maryam, the cook: her own model (tools/build_maryam.mjs), 1.6 m at rest. She is sixteen, so she
 ## stands a little under the grown helper beside her.
@@ -69,6 +76,7 @@ static func spawn_crew(female: bool, parent: Node, pos: Vector3, rot_y_deg: floa
 		actor = _spawn_appearance(base, "vendor-kandura", parent, pos, rot_y_deg, height)
 	if actor == null:
 		return null
+	GroundShade.attach(actor, height * SHADE_PER_HEIGHT)
 	# The guest rig's hand-over is the vendor's interaction pose.
 	var ap := animation_player(actor)
 	if ap == null:

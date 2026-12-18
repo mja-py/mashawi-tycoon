@@ -36,6 +36,7 @@ func setup(plot: Plot, worker_index: int) -> void:
 	index = worker_index
 	position = site.staff_home(index)
 	model = ModelLib.spawn("crew/filipina-server", self, Vector3.ZERO, 0, 0.66 / 1.65)
+	GroundShade.attach(model, 0.66 * ModelLib.SHADE_PER_HEIGHT)
 	tray = Node3D.new()
 	add_child(tray)
 	ModelLib.box(tray, Vector3(0.22, 0.016, 0.17), Vector3.ZERO, Color("b28a58"))

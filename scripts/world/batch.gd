@@ -28,6 +28,10 @@ func add_cyl(radius: float, height: float, color: Color, xform: Transform3D, emi
 	_add("cyl%d|%s" % [segs, ModelLib.material_key(color, emission)], ModelLib.cylinder_mesh(1.0, 1.0, segs),
 		ModelLib.flat_material(color, emission), _scaled(xform, Vector3(radius, height, radius)))
 
+## A soft contact patch on the ground (GroundShade.lying_at); never casts a shadow itself.
+func add_shade(xform: Transform3D) -> void:
+	_add("shade", GroundShade.mesh(), GroundShade.material(), xform)
+
 func add_mesh(name: String, mesh: Mesh, xform: Transform3D) -> void:
 	_add("mesh|" + name, mesh, null, xform)
 
@@ -55,7 +59,7 @@ func flush(parent: Node3D) -> Array[MultiMeshInstance3D]:
 		mmi.multimesh = mm
 		if g["mat"] != null:
 			mmi.material_override = g["mat"]
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if key == "shade" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		parent.add_child(mmi)
 		out.append(mmi)
 	_groups.clear()

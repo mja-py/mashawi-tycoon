@@ -85,7 +85,7 @@ static func build(parent: Node3D) -> Node3D:
 		blades.add_box(Vector3(0.034, 0.008, 0.059), STEEL, Transform3D(turn * Basis(Vector3.BACK, 0.27), turn * Vector3(0, 0.003, 0.052)))
 	for mesh in blades.flush(rotor):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return PlotBuilders.name_board(parent, SIGN + Vector3(0, 0.0, 0.004), 0.78, 66, 0.0026, STONE)
+	return PlotBuilders.name_board(parent, SIGN + Vector3(0, 0.0, 0.004), 0.78)
 
 static func _at(p: Vector3) -> Transform3D:
 	return Transform3D(Basis.IDENTITY, p)

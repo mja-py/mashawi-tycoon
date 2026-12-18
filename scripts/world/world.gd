@@ -78,6 +78,7 @@ var _counter_gesture_left := 0.0
 ## static small parts of the level, flushed into _level as MultiMeshes
 var _batch := MeshBatch.new()
 var _sky_day := Color(0.55, 0.78, 0.98)
+var _sky_mat: ProceduralSkyMaterial
 var _sand: GPUParticles3D
 var walkers := 0
 var _rigged_buyers := 0
@@ -140,18 +141,40 @@ func _setup_light() -> void:
 	sun.rotation_degrees = Vector3(-52, -35, 0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 40.0
+	# The orthographic camera stands 22 m back; 30 m still reaches the far building row
+	# and packs a third more shadow texels onto the street than 40 m did.
+	sun.directional_shadow_max_distance = 30.0
+	sun.shadow_blur = 1.4
+	sun.shadow_normal_bias = 1.2
 	sun.light_energy = 1.0
 	add_child(sun)
 	env = WorldEnvironment.new()
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
+	# A real sky: a gradient from a deep zenith to a pale, hazy horizon instead of one flat
+	# colour. Nothing samples its radiance (ambient is a colour, reflections are off), so the
+	# web build pays for one cheap fullscreen pass and nothing more.
+	_sky_mat = ProceduralSkyMaterial.new()
+	_sky_mat.sun_angle_max = 0.0
+	_sky_mat.sky_curve = 0.12
+	_sky_mat.ground_curve = 0.04
+	var sky := Sky.new()
+	sky.sky_material = _sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
 	e.background_color = _sky_day
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.ambient_light_color = Color(0.8, 0.85, 0.95)
 	e.ambient_light_energy = 0.7
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 1.05
+	e.tonemap_white = 6.0
+	# A light grade: a little more contrast and colour so the street does not look chalky.
+	e.adjustment_enabled = true
+	e.adjustment_contrast = 1.08
+	e.adjustment_saturation = 1.10
 	# Glow is a full-screen multi-pass effect; too costly for WebGL on phones.
 	e.glow_enabled = not OS.has_feature("web")
 	e.glow_intensity = 0.35
@@ -722,6 +745,17 @@ func _rival_stalls() -> void:
 
 # ---------------------------------------------------------------- time of day
 
+## Daylight balance. The sun carries the light, the sky fill only lifts the shade.
+const SUN_DAY := 1.45
+const AMBIENT_DAY := 0.34
+const SUN_COMPAT := 1.05
+const AMBIENT_COMPAT := 0.32
+
+## True on the web build's renderer (and a desktop run with --rendering-method gl_compatibility),
+## which has no filmic curve of its own and clips bright plaster sooner.
+static func is_compat() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
 func set_time(hour: float, weather_id: String) -> void:
 	var w: Dictionary = Data.WEATHER[weather_id]
 	var dusk := smoothstep(16.75, 18.75, hour)
@@ -729,15 +763,24 @@ func set_time(hour: float, weather_id: String) -> void:
 	var day_factor := 1.0 - night
 	var sky: Color = w["sky"]
 	var e := env.environment
-	var web := OS.has_feature("web")
-	e.background_color = sky.lerp(Color("f0a372"), dusk).lerp(Color("242d50"), night)
-	# Compatibility/WebGL has no filmic tonemapping. Keep whites below clipping so
-	# plaster, paving and food retain their colour on Safari as well as native.
-	e.ambient_light_color = Color("bccbd0").lerp(Color("94a7cf"), night)
-	e.ambient_light_energy = lerpf(0.37, 0.42 if web else 0.52, day_factor)
-	var warm := Color(1.0, 0.95, 0.88)
+	var compat := is_compat()
+	var horizon := sky.lerp(Color("f0a372"), dusk).lerp(Color("242d50"), night)
+	e.background_color = horizon
+	if _sky_mat:
+		# Deep at the zenith, washed pale with haze at the horizon (less haze at night).
+		_sky_mat.sky_top_color = horizon.lerp(Color("2f6fbf"), 0.45 * day_factor * (1.0 - dusk)).darkened(0.12)
+		_sky_mat.sky_horizon_color = horizon.lerp(Color("f4ecdf"), 0.42 * day_factor)
+		_sky_mat.ground_horizon_color = _sky_mat.sky_horizon_color
+		_sky_mat.ground_bottom_color = horizon.darkened(0.35)
+		_sky_mat.sky_energy_multiplier = 1.0 if compat else 1.15
+	# Light and shade, not light and grey: a strong warm sun over a low, cool sky fill, so a
+	# shadow reads as blue shade and every person and prop stands on the ground. The web
+	# renderer (gl_compatibility) clips whites sooner, so its sun is a little lower.
+	e.ambient_light_color = Color("a3b9d6").lerp(Color("94a7cf"), night)
+	e.ambient_light_energy = lerpf(0.36, AMBIENT_COMPAT if compat else AMBIENT_DAY, day_factor)
+	var warm := Color(1.0, 0.93, 0.82)
 	sun.light_color = warm.lerp(Color("ff9d68"), dusk).lerp(Color("8ca8e3"), night)
-	sun.light_energy = float(w["light"]) * lerpf(0.23, 0.58 if web else 1.0, day_factor)
+	sun.light_energy = float(w["light"]) * lerpf(0.23, SUN_COMPAT if compat else SUN_DAY, day_factor)
 	sun.rotation_degrees.x = lerpf(lerpf(-52.0, -20.0, dusk), -40.0, night)
 	var sandstorm := weather_id == Data.BAD_WEATHER
 	var lamps_on := hour >= 18.5 or sandstorm
