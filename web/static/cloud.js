@@ -1,10 +1,14 @@
-// Online saves behind Google sign-in. window.godotCloud is the whole surface the game uses
-// (scripts/core/cloud_save.gd); the provider behind it is Firebase (Auth + Firestore), loaded
-// from Google's CDN only when cloud-config.js carries a config, so a local-only build pays
-// nothing. `?dev=--cloud-fake` swaps in a provider kept in localStorage for the browser tests.
+// Online backup behind Google sign-in. The game always saves on the device first and plays without a
+// connection; this only keeps a copy. window.godotCloud is the whole surface the game uses
+// (scripts/core/cloud_save.gd). The provider behind it is chosen by cloud-config.js:
+//   { provider: 'site', api: '/api/' }   the studio site's own functions (cybergyr.com): sign-in is a trip to
+//                                        Google and back, the session is an HttpOnly cookie, this page holds no token
+//   { apiKey: ..., projectId: ... }      Firebase (Auth + Firestore), loaded from Google's CDN
+//   null                                 off: no button, nothing loaded
+// `?dev=--cloud-fake` swaps in a provider kept in localStorage for the browser tests.
 //
-// The save itself stays the game's own JSON text. One document per player:
-//   saves/<uid> = { text, saved_at, day, money }
+// The save itself stays the game's own JSON text. One record per player:
+//   { text, saved_at, day, money }
 (function () {
 	'use strict';
 	var SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
@@ -15,7 +19,11 @@
 	// status: off (no provider) | signed_out | signing_in | signed_in | error
 	// remote: the stored save's {saved_at, day, money}, null when the player has none;
 	// loaded: the remote has been read since signing in (only then may the game compare).
-	var state = { available: !!cfg || fake, status: (cfg || fake) ? 'signed_out' : 'off', name: '', remote: null, loaded: false, error: '' };
+	// synced: the saved_at of the save this device last stored online (kept across visits). When the stored
+	// save still is that one, this device is simply ahead of it (it played offline) and may upload without asking.
+	var K_SYNC = 'mashawi_cloud_synced';
+	function lastSynced() { try { return Number(localStorage.getItem(K_SYNC)) || 0; } catch (e) { return 0; } }
+	var state = { available: !!cfg || fake, status: (cfg || fake) ? 'signed_out' : 'off', name: '', remote: null, loaded: false, error: '', synced: lastSynced() };
 	var remoteText = '';
 	var backend = null;
 	var starting = null;
@@ -44,6 +52,7 @@
 	}
 	function signedOut() {
 		state.status = 'signed_out'; state.name = ''; state.remote = null; state.loaded = false; remoteText = '';
+		state.synced = 0; try { localStorage.removeItem(K_SYNC); } catch (e) {}
 		emit();
 	}
 
@@ -83,10 +92,71 @@
 			write: function (rec) { return fb.store.setDoc(fb.store.doc(db, 'saves', uid), rec); }
 		};
 	}
+	// The studio site's own backup. Nothing here can read the session: the browser sends its cookie by itself.
+	function siteBackend() {
+		var api = String(cfg.api || '/api/'), K_NAME = 'mashawi_cloud_site_name', onUser = null;
+		function call(method, path, body) {
+			var opt = { method: method, credentials: 'same-origin', cache: 'no-store', headers: { 'X-CG': '1' } };
+			if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers['Content-Type'] = 'application/json'; }
+			return fetch(api + path, opt);
+		}
+		function remembered() { try { return localStorage.getItem(K_NAME); } catch (e) { return null; } }
+		function check() {
+			// no connection: do not even ask (the `online` event below asks when it returns)
+			if (navigator.onLine === false) { return Promise.reject(new Error('offline')); }
+			return call('GET', 'me').then(function (r) { if (!r.ok) { throw new Error('me'); } return r.json(); }).then(function (me) {
+				if (me && me.available === false && !me.signed_in) { state.available = false; state.status = 'off'; emit(); return; }
+				var name = me && me.signed_in ? String(me.name || 'Google') : null;
+				try { if (name) { localStorage.setItem(K_NAME, name); } else { localStorage.removeItem(K_NAME); } } catch (e) {}
+				onUser(name);
+			});
+		}
+		return {
+			start: function (cb) {
+				onUser = cb;
+				// a sign-in that did not finish comes back with a note in the address: drop it, the button is still there
+				if (/^#signin=/.test(location.hash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+				// back on a connection: ask again who is signed in and read the stored save; the game then compares.
+				// Whatever was waiting to be sent is dropped first, so nothing is stored before that comparison.
+				window.addEventListener('online', function () { pending = null; check().catch(function () {}); });
+				return check().catch(function () {
+					// no connection: the game plays on from the device. A player who was signed in stays shown as
+					// signed in (the read fails quietly) and the backup catches up when the connection returns.
+					onUser(remembered());
+				});
+			},
+			// A full-page trip to Google and back (a pop-up cannot report back across the site's opener policy, and
+			// phones turn pop-ups into tabs). The game's save is already on the device. From inside the studio
+			// page's frame the whole window goes, and the game comes back as its own page.
+			signIn: function () {
+				// ask first: without a connection the trip would leave the player on the browser's error page
+				return call('GET', 'me').then(function (r) { if (!r.ok) { throw new Error('me'); } return r.json(); }).then(function (me) {
+					if (!me || me.available !== true) { throw new Error('off'); }
+					var to = api + 'auth/login?back=' + encodeURIComponent(location.pathname);
+					var w = window; try { if (window.top !== window && window.top.location.origin === location.origin) { w = window.top; } } catch (e) {}
+					w.location.assign(to);
+					return new Promise(function () {});
+				});
+			},
+			signOut: function () {
+				return call('POST', 'auth/logout').then(function (r) { if (!r.ok) { throw new Error('logout'); } try { localStorage.removeItem(K_NAME); } catch (e) {} onUser(null); });
+			},
+			read: function () {
+				return call('GET', 'save?game=mashawi').then(function (r) {
+					if (r.status === 204) { return null; }
+					if (!r.ok) { throw new Error('read'); }
+					return r.json();
+				});
+			},
+			write: function (rec) {
+				return call('PUT', 'save?game=mashawi', rec).then(function (r) { if (!r.ok) { throw new Error('write'); } });
+			}
+		};
+	}
 	function start() {
 		if (!state.available) { return Promise.reject(new Error('off')); }
 		if (!starting) {
-			backend = fake ? fakeBackend() : firebaseBackend();
+			backend = fake ? fakeBackend() : (cfg && cfg.provider === 'site') ? siteBackend() : firebaseBackend();
 			starting = backend.start(function (name) { if (name) { signedIn(name); } else { signedOut(); } })
 				.catch(function (e) { starting = null; fail('load'); throw e; });
 		}
@@ -99,8 +169,14 @@
 		var rec = pending; pending = null;
 		backend.write(rec).then(function () {
 			remoteText = rec.text; state.remote = meta(rec); // quiet: the game already has this save
+			state.synced = rec.saved_at; try { localStorage.setItem(K_SYNC, String(rec.saved_at)); } catch (e) {}
 			if (state.error) { state.error = ''; emit(); }
-		}).catch(function () { pending = pending || rec; fail('write'); });
+		}).catch(function () {
+			pending = pending || rec;
+			// told once: the game answers a failed send by sending again, and without a connection that would never end.
+			// The next save, or the connection coming back, tries again.
+			if (state.error !== 'write') { fail('write'); }
+		});
 	}
 
 	// ---- the sign-in card: a real DOM button, so the browser sees a real tap and allows the
@@ -159,6 +235,13 @@
 		// Store the game's save. Batched: a prep screen saves several times in a row.
 		push: function (text, savedAt, day, money) {
 			if (state.status !== 'signed_in' || typeof text !== 'string' || !text) { return; }
+			// The stamp is read from the save itself. A number handed over by the game arrives as a 32-bit float,
+			// which for a Unix time is about two minutes coarse: the stored copy then looked newer or older than
+			// the very save it came from, and the player was asked to choose between a stand and itself.
+			try {
+				var own = JSON.parse(text);
+				if (own && typeof own.saved_at === 'number') { savedAt = own.saved_at; day = own.day; money = own.money; }
+			} catch (e) {}
 			pending = { text: text, saved_at: Number(savedAt) || 0, day: Number(day) || 1, money: Number(money) || 0 };
 			clearTimeout(timer); timer = setTimeout(flush, 1500);
 		},

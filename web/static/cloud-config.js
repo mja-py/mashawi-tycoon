@@ -1,5 +1,10 @@
-// Online saves behind Google sign-in (optional). While this is null the game is local-only
+// Online backup behind Google sign-in (optional). While this is null the game is local-only
 // and shows no sign-in button.
+//
+// On cybergyr.com the studio site's build replaces this file with
+//     window.MASHAWI_CLOUD = { provider: 'site', api: '/api/' };
+// and its own functions do the sign-in and keep the copy (the site's README, "Online backups").
+// The rest of this file is the other provider, Firebase, for a host without such functions.
 //
 // To switch it on (about ten minutes, free tier):
 //   1. https://console.firebase.google.com > Add project.

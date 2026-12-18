@@ -61,6 +61,7 @@ try {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('mashawi_cloud_fake_save')).text === localStorage.getItem('mashawi_save'), null, { timeout: 10000 }).catch(() => {});
   const first = await stored();
   check(first.day === 1 && first.text === await page.evaluate(() => localStorage.getItem('mashawi_save')), 'signing in stores this device\'s save online, unchanged');
+  check(first.saved_at === JSON.parse(first.text).saved_at, `the stored copy carries the save's own time, to the millisecond (${first.saved_at})`);
   await page.waitForFunction(() => window.godotMenuTargets?.cloud_settings);
   await page.screenshot({ path: `${out}/3_signed_in.png` });
   await hit('graphics_close');

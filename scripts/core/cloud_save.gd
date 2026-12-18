@@ -20,6 +20,8 @@ var status := "off"
 var player := ""
 var remote := {}
 var loaded := false
+## The saved_at of the save this device last stored online (0 when none): see `_reconcile`.
+var synced := 0.0
 var _callback: JavaScriptObject
 ## The remote save (its saved_at) this session has already dealt with: adopted, kept, or asked.
 var _settled := -1.0
@@ -60,6 +62,7 @@ func _read(text: String) -> void:
 	status = String(parsed.get("status", "off"))
 	player = String(parsed.get("name", ""))
 	loaded = bool(parsed.get("loaded", false))
+	synced = float(parsed.get("synced", 0.0))
 	remote = parsed["remote"] if parsed.get("remote") is Dictionary else {}
 	if was_in and not signed_in():
 		_settled = -1.0
@@ -85,6 +88,11 @@ func _reconcile() -> void:
 	if local.is_empty():
 		use_cloud()
 	elif absf(float(local["saved_at"]) - stamp) > 0.5:
+		if synced > 0.0 and absf(stamp - synced) < 0.5 and float(local["saved_at"]) > stamp:
+			# The stored save is the one this device sent last, and this device has played on since (offline, or
+			# a send that failed): it is simply ahead. Store it; there is nothing for the player to choose.
+			push_local()
+			return
 		_undecided = true
 		conflict.emit({"cloud": remote, "local": local})
 
