@@ -3,6 +3,8 @@ extends Node
 ## Emits `changed` whenever something the UI shows may have moved.
 
 signal changed
+## Every save the game writes, as its JSON text (the online copy follows it: CloudSave).
+signal saved(text: String)
 signal notify(text: String, kind: String)
 signal goal_claimed(goal: Dictionary)
 ## A fame level (Data.FAME_LEVELS index) was reached for the first time: city-wide
@@ -12,7 +14,7 @@ signal fame_level_up(level: int, local: bool)
 ## 5: the campaigns of Data.MARKETING (older saves get the days left of removed ones refunded).
 ## 6: fame levels: `fame_best` and each plot's "fame_best" (derived from the stored values
 ## for older saves) floor popularity and local reputation; a level is never lost.
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
 const HISTORY_LIMIT := 90
 ## Tests and headless runs point this elsewhere so the player's save is never touched.
 var save_path := "user://save.json"
@@ -44,7 +46,14 @@ var plots: Dictionary = {}
 var marketing: Dictionary = {}
 var history: Array = []
 var total_served: int = 0
-var bailouts: int = 0
+## Mornings in a row the till opened below zero, and how many there have been in all.
+var debt_days: int = 0
+var debt_mornings: int = 0
+## Why the stand closed for good: "" while it trades, "debt" (below zero for Data.DEBT_DAYS
+## mornings) or "empty" (nothing to sell, nothing to buy it with, no reward waiting).
+var over: String = ""
+## Pages of Maryam's story already told (Data.STORY ids, in the order they were told).
+var story: Array = []
 var goal_index: int = 0
 var goals_claimed: Array = []
 var stats: Dictionary = {}
@@ -85,7 +94,10 @@ func new_game() -> void:
 	marketing = {}
 	history = []
 	total_served = 0
-	bailouts = 0
+	debt_days = 0
+	debt_mornings = 0
+	over = ""
+	story = []
 	goal_index = 0
 	goals_claimed = []
 	stats = _new_stats()
@@ -102,16 +114,18 @@ func _new_stats() -> Dictionary:
 	return {"best_day_profit": 0.0, "best_day_served": 0, "days_played": 0, "levels_bought": 0, "stages_built": 0,
 		"total_profit": 0.0, "locations_visited": [location]}
 
-## Called when the prep screen opens. A relative lends a little cash if you're broke,
-## so a bad streak never ends the game outright. Plots you are away from slowly lose
-## their local reputation.
+## Called when the prep screen opens. The till is checked once a morning: nobody lends
+## money any more, so a stand that stays below zero, or has nothing to sell and nothing to buy
+## it with, closes for good (`over`). Plots you are away from slowly lose their local reputation.
 func prepare_day() -> void:
 	if prepared_day != day:
-		# Once per day: reopening the prep screen (title, reload) is not a new loan.
-		if money < Data.BAILOUT_BELOW and bailouts < Data.BAILOUT_MAX:
-			bailouts += 1
-			money += Data.BAILOUT_AMOUNT
-			notify.emit(tr("ui.loan") % Loc.money(Data.BAILOUT_AMOUNT), "warn")
+		# Once per day: reopening the prep screen (title, reload) is not a new morning.
+		if money < 0.0:
+			debt_days += 1
+			debt_mornings += 1
+		else:
+			debt_days = 0
+		over = _closing_reason()
 		for id in plots:
 			if id == location:
 				continue
@@ -124,6 +138,77 @@ func prepare_day() -> void:
 	var here := plot()
 	here["last_visit"] = day
 	changed.emit()
+
+## The best stand built so far, anywhere (the rig or a plot).
+func best_stage_tier() -> int:
+	var best := rig_tier()
+	for loc_id in plots:
+		best = maxi(best, plot_stage_tier(loc_id))
+	return best
+
+## The next page of Maryam's story whose moment has come ("" = none this morning).
+func story_due() -> String:
+	for page in Data.STORY:
+		if not String(page["id"]) in story and _story_ready(page["when"]):
+			return String(page["id"])
+	return ""
+
+func _story_ready(when: Dictionary) -> bool:
+	match String(when["type"]):
+		"start": return true
+		"days": return int(stats["days_played"]) >= int(when["n"])
+		"fame": return fame_level() >= int(when["n"])
+		"stage": return best_stage_tier() >= int(when["n"])
+		"rented":
+			for id in stats["locations_visited"]:
+				if Data.LOCATIONS.has(id) and float(Data.LOCATIONS[id]["rent"]) > 0.0:
+					return true
+			return false
+		"wages": return daily_wages() > 0.0
+	return false
+
+func tell_story(id: String) -> void:
+	if not id in story:
+		story.append(id)
+		save()
+
+## Why the stand has to close this morning ("" = it trades on).
+func _closing_reason() -> String:
+	if debt_days >= Data.DEBT_DAYS:
+		return "debt"
+	if not can_trade() and not goal_ready():
+		return "empty"
+	return ""
+
+## During planning: the stand has run itself dry (spoilage, a bad buy) and cannot open at
+## all. Closes it and returns true; false while anything can still be sold, bought or claimed.
+func close_if_stranded() -> bool:
+	if over == "" and not can_trade() and not goal_ready():
+		over = "empty"
+		save()
+		changed.emit()
+	return over != ""
+
+## Trading days left to bring the till back above zero (0 = today is the last one).
+func debt_days_left() -> int:
+	return maxi(0, Data.DEBT_DAYS - 1 - debt_days)
+
+## Can the stand sell anything today: a dish it can plate from the store (switched on or
+## not), or enough cash for the cheapest portion's missing ingredients.
+func can_trade() -> bool:
+	var cheapest := INF
+	for id in Data.MENU_ITEMS:
+		if not menu[id]["unlocked"] or not item_available(id):
+			continue
+		if portions_possible(id) > 0:
+			return true
+		var missing := 0.0
+		var needs := Economy.portion_ingredients(id, menu[id])
+		for ing in needs:
+			if int(needs[ing]) > int(inventory.get(ing, 0)):
+				missing += float(Data.INGREDIENTS[ing]["packs"][0][1])
+		cheapest = minf(cheapest, missing)
+	return money >= cheapest
 
 func expected_customers() -> int:
 	return Economy.expected_customers(sim_context())
@@ -668,6 +753,25 @@ func claim_goal() -> bool:
 
 # ---------------------------------------------------------------- actions
 
+## A purchase that is not stock (a station, a stand, a dish, a campaign). Nobody refills an
+## empty till, so it may not leave the stand with nothing to sell and nothing to buy it with:
+## that would close it. The price stays; the player is told to keep supplies money.
+func _spend_spare(amount: float) -> bool:
+	if is_finite(amount) and amount >= 0.0 and amount <= money and would_strand(amount):
+		notify.emit(tr("ui.keep_spare"), "warn")
+		return false
+	return _spend(amount)
+
+## Would spending `amount` leave nothing to sell and no way to buy it (see can_trade)?
+func would_strand(amount: float) -> bool:
+	if goal_ready():
+		return false
+	var before := money
+	money -= amount
+	var stuck := not can_trade()
+	money = before
+	return stuck
+
 func _spend(amount: float) -> bool:
 	if not is_finite(amount) or amount < 0.0:
 		return false
@@ -951,7 +1055,7 @@ func unlock_item(item_id: String) -> bool:
 	if not item_available(item_id):
 		notify.emit(tr("ui.requires") % tr(Data.STATIONS[required_station(Data.MENU_ITEMS[item_id])]["name"]), "error")
 		return false
-	if not _spend(float(Data.MENU_ITEMS[item_id]["unlock_cost"])):
+	if not _spend_spare(float(Data.MENU_ITEMS[item_id]["unlock_cost"])):
 		return false
 	menu[item_id]["unlocked"] = true
 	menu[item_id]["enabled"] = true
@@ -966,7 +1070,7 @@ func enhance_item(item_id: String) -> bool:
 	var enh: Array = Data.MENU_ITEMS[item_id]["enhance"]
 	if level >= enh.size():
 		return false
-	if not _spend(float(enh[level]["cost"])):
+	if not _spend_spare(float(enh[level]["cost"])):
 		return false
 	menu[item_id]["level"] = level + 1
 	notify.emit(tr("ui.enhanced") % [tr(Data.MENU_ITEMS[item_id]["name"]), tr(enh[level]["name"])], "good")
@@ -989,7 +1093,7 @@ func buy_station_level(id: String) -> bool:
 	if why != "":
 		notify.emit(why, "error")
 		return false
-	if not _spend(station_cost(id)):
+	if not _spend_spare(station_cost(id)):
 		return false
 	var store := _station_store()
 	store[id] = int(store.get(id, 0)) + 1
@@ -1026,7 +1130,7 @@ func buy_stage() -> bool:
 		notify.emit(why, "error")
 		return false
 	var nxt := next_stage_def()
-	if not _spend(float(nxt["cost"])):
+	if not _spend_spare(float(nxt["cost"])):
 		return false
 	var tier := Data.stage_tier_of(String(nxt["id"]))
 	if String(nxt["scope"]) == "rig":
@@ -1051,7 +1155,7 @@ func start_marketing(id: String) -> bool:
 		notify.emit(why, "error")
 		return false
 	var def: Dictionary = Data.MARKETING[id]
-	if not _spend(campaign_cost(id)):
+	if not _spend_spare(campaign_cost(id)):
 		return false
 	marketing[id] = int(def["days"])
 	notify.emit(tr("ui.started") % tr(def["name"]), "good")
@@ -1373,7 +1477,12 @@ func _identifier(value: Variant, fallback: String = "") -> String:
 	return value if value is String else fallback
 
 func _read_save() -> Dictionary:
+	return _best_save()["data"]
+
+## The newest valid save and its text exactly as stored ({"data": {}, "text": ""} when none).
+func _best_save() -> Dictionary:
 	var best := {}
+	var best_text := ""
 	for text in [_file_text(), _web_backup()]:
 		if text == "":
 			continue
@@ -1382,7 +1491,8 @@ func _read_save() -> Dictionary:
 			continue
 		if best.is_empty() or _number(parsed.get("saved_at", 0)) > _number(best.get("saved_at", 0)):
 			best = parsed
-	return best
+			best_text = text
+	return {"data": best, "text": best_text}
 
 func has_save() -> bool:
 	return not _read_save().is_empty()
@@ -1403,7 +1513,7 @@ func save() -> void:
 		"stage": stage, "location": location, "weather": weather, "forecast": forecast, "prepared_day": prepared_day, "weather_day": weather_day, "day_seed": day_seed,
 		"inventory": inventory, "avg_cost": avg_cost, "menu": menu, "marketing": marketing,
 		"rig": rig, "plots": plots, "goal_index": goal_index, "goals_claimed": goals_claimed, "stats": stats,
-		"history": history, "total_served": total_served, "bailouts": bailouts, "tutorial": tutorial,
+		"history": history, "total_served": total_served, "debt_days": debt_days, "debt_mornings": debt_mornings, "over": over, "story": story, "tutorial": tutorial,
 	}
 	var text := JSON.stringify(data)
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
@@ -1414,6 +1524,34 @@ func save() -> void:
 		var ls := _web_storage()
 		if ls:
 			ls.setItem(WEB_SAVE_KEY, text)
+	saved.emit(text)
+
+## The stored game's raw JSON text ("" when there is none).
+func save_text() -> String:
+	return String(_best_save()["text"])
+
+## When the stored game was written and where it stands ({} when there is none).
+func save_stamp() -> Dictionary:
+	var d := _read_save()
+	if d.is_empty():
+		return {}
+	return {"saved_at": _number(d.get("saved_at", 0.0)), "day": maxi(1, int(_number(d.get("day", 1), 1))), "money": _number(d.get("money", 0.0))}
+
+## Put another device's save (JSON text) in place of this one's. It is only stored here:
+## loading it goes through load_game and its checks, like any save. False when it is not a save.
+func adopt_save(text: String) -> bool:
+	var parsed: Variant = JSON.parse_string(text)
+	if not parsed is Dictionary or not (parsed as Dictionary).has("day") or not (parsed as Dictionary).has("money"):
+		return false
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	if f:
+		f.store_string(text)
+		f.close()
+	if _web():
+		var ls := _web_storage()
+		if ls:
+			ls.setItem(WEB_SAVE_KEY, text)
+	return true
 
 func load_game() -> bool:
 	var parsed := _read_save()
@@ -1439,7 +1577,15 @@ func load_game() -> bool:
 	weather_day = int(_number(parsed.get("weather_day", 0)))
 	day_seed = int(_number(parsed.get("day_seed", 0)))
 	total_served = int(_number(parsed.get("total_served", 0)))
-	bailouts = int(_number(parsed.get("bailouts", 0)))
+	# version 7: no loans; the debt count and a closed stand are kept (older saves start clean)
+	debt_days = int(_number(parsed.get("debt_days", 0)))
+	debt_mornings = int(_number(parsed.get("debt_mornings", 0)))
+	over = _identifier(parsed.get("over", ""))
+	story = []
+	var known_pages := Data.STORY.map(func(p: Dictionary) -> String: return String(p["id"]))
+	for id in (parsed.get("story", []) if parsed.get("story") is Array else []):
+		if id is String and id in known_pages and not id in story:
+			story.append(id)
 	for ing in _dictionary(parsed.get("inventory", {})):
 		if inventory.has(ing):
 			inventory[ing] = int(_number(parsed["inventory"][ing]))
@@ -1486,6 +1632,12 @@ func load_game() -> bool:
 	if save_version < 3:
 		_migrate_legacy(parsed)
 	_validate()
+	if save_version <= 6:
+		# release 5 added Maryam's story: a stand already under way has lived its early pages
+		# (they wait in the notebook); only what comes next is told as it happens
+		for page in Data.STORY:
+			if not String(page["id"]) in story and _story_ready(page["when"]):
+				story.append(String(page["id"]))
 	if save_version <= 5:
 		# release 4 added goals inside the ladder: an older save steps back to the first one it
 		# has not done (claimed ones are skipped again after it)
@@ -1579,7 +1731,10 @@ func _validate() -> void:
 	day_seed = clampi(day_seed, 0, 2147483647)
 	tutorial["started_day"] = mini(int(tutorial["started_day"]), day)
 	total_served = maxi(total_served, 0)
-	bailouts = clampi(bailouts, 0, Data.BAILOUT_MAX)
+	debt_days = clampi(debt_days, 0, Data.DEBT_DAYS)
+	debt_mornings = maxi(debt_mornings, debt_days)
+	if not over in ["", "debt", "empty"]:
+		over = ""
 	# rig: a known mobile stage with known stations inside their caps
 	var rig_stage := String(rig.get("stage", "cart"))
 	if Data.stage_tier_of(rig_stage) >= FIXED_FROM_TIER or rig_stage != Data.PLOT_STAGES[Data.stage_tier_of(rig_stage)]["id"]:

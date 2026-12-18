@@ -15,14 +15,14 @@ const SHEET_TOP := 6
 const MIN_LOST := 2
 ## Order of the list: a reward waiting, then yesterday's losses, then what to buy, then the
 ## weather, then observations. Within a group the larger estimated gain comes first.
-const PRIORITY := {"lesson": -1, "goal_ready": 0, "short": 1,
+const PRIORITY := {"debt": -2, "lesson": -1, "goal_ready": 0, "short": 1,
 	"sold_out": 1, "line": 1, "pricey": 1, "no_item": 1, "spoil": 1, "rival": 1, "raise": 1,
 	"buy": 2, "save": 2, "move": 2, "promo": 2, "stage_at": 2,
 	"buy_2": 2, "save_2": 2, "move_2": 2, "promo_2": 2, "stage_at_2": 2,
 	"hot": 3, "sandstorm": 3, "breeze": 3}
 ## Insights whose `gain` is a one-off or only a sorting weight, or whose sentence already
 ## names the daily figure (purchases, a better place): no second "about +AED n a day" line.
-const NO_DAILY := ["buy", "buy_2", "move", "move_2", "save", "save_2", "stage_at", "stage_at_2", "goal_ready", "goal_near", "trend_down", "trend_up", "quiet", "opening", "dead_dish", "hot", "sandstorm", "breeze", "clean", "start", "lesson", "short"]
+const NO_DAILY := ["buy", "buy_2", "move", "move_2", "save", "save_2", "stage_at", "stage_at_2", "goal_ready", "debt", "goal_near", "trend_down", "trend_up", "quiet", "opening", "dead_dish", "hot", "sandstorm", "breeze", "clean", "start", "lesson", "short"]
 
 ## The mentor's milestone lessons once the first-day lessons are over: each one leads the
 ## planning strip on the day its moment comes (Game.tutorial["lessons"] = {id: that day}),
@@ -94,6 +94,7 @@ static func _for_prep() -> Array[Dictionary]:
 	out.append_array(_buy_insights(last))
 	out = _one_coldbox_line(out)
 	out.append_array(_lesson_insights())
+	out.append_array(_debt_insights())
 	out.append_array(_short_cash_insights())
 	out.append_array(_forecast_insights())
 	out.append_array(_goal_insights())
@@ -591,8 +592,22 @@ static func _lesson(id: String) -> Dictionary:
 				it = _insight("lesson", "great", _t("adv.lesson.restaurant"), 0.0, "build", "staffroom")
 	if not it.is_empty():
 		it["lesson"] = id
-		it["text"] = _t("mentor.saeed") + ": " + String(it["text"])
+		it["text"] = _t(Data.MENTOR) + ": " + String(it["text"])
 	return it
+
+## The till is below zero: nobody lends any more, so this leads everything else.
+static func _debt_insights() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if Game.money < 0.0 and Game.over == "":
+		out.append(_insight("debt", "bad", debt_text(), 0.0, "supplies"))
+	return out
+
+## "Bring the till back above zero in n days" in Maryam's words (also the morning's toast).
+static func debt_text() -> String:
+	var left := Game.debt_days_left()
+	if left <= 0:
+		return _t("debt.last") % _money(-Game.money)
+	return _t("debt.warn") % [_money(-Game.money), left]
 
 ## Cash too short for the forecast's stock: say so first, before any purchase advice.
 static func _short_cash_insights() -> Array[Dictionary]:

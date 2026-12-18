@@ -3,7 +3,7 @@ extends RefCounted
 ## The headless balance player used by `--autodays` (main.gd) and tests/balance_curve.gd.
 ## Each prep it plans the day the way a sensible greedy player would: buy whatever pays
 ## itself back fastest (station levels, stages, items, dish upgrades, moves, promotions)
-## while a cash buffer for tomorrow's stock and rent remains above the family-loan line, price the menu by the analytic estimate
+## while a cash buffer for tomorrow's stock and rent remains above the cash floor, price the menu by the analytic estimate
 ## under a satisfaction floor, then stock up for the estimated portions. It only uses the
 ## actions a player has (Game.buy_*, set_*, start_marketing) and plans with Game.what_if.
 ## rank() is the scoring half on its own (no purchases, no state changes) for advisors.
@@ -161,8 +161,8 @@ static func rank(left: Array = [], cache = null, as_priced: bool = false) -> Dic
 	var base_est: Dictionary = base["est"]
 	# the price of fame here (Game.fame_slope), measured once, the first time a candidate needs it
 	var fame := {"slope": -1.0}
-	# tomorrow's stock and rent, kept above the line where the family steps in with a loan
-	var buffer := Data.BAILOUT_BELOW + 1.5 * (float(Game.loc()["rent"]) + Game.daily_wages() + float(Game.history.back().get("cogs", 150.0)) if not Game.history.is_empty() else 300.0)
+	# tomorrow's stock and rent, kept above the cash floor (nobody refills an empty till)
+	var buffer := Data.CASH_FLOOR + 1.5 * (float(Game.loc()["rent"]) + Game.daily_wages() + float(Game.history.back().get("cogs", 150.0)) if not Game.history.is_empty() else 300.0)
 	# cash piling up means a longer horizon is fine
 	var horizon := 1.0 if Game.money < 8000.0 else (2.0 if Game.money < 30000.0 else 4.0)
 	# a dictionary: lambdas capture locals by value. "save" = the best payback among the

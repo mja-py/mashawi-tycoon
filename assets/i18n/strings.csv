@@ -80,6 +80,7 @@ ui.a_hint,"Get the word out. A campaign pays when your stand has room for more g
 ui.a_active,Active - %d day(s) left,نشط - باقي %d يوم
 ui.a_start,Start  %s,ابدأ  %s
 ui.no_money,Not enough money.,لا يوجد مال كافٍ.
+ui.keep_spare,"Keep some money for supplies first: with nothing to sell, the stand would close.",خلّ فلوس حق المؤن أول: إذا ما عندنا شي نبيعه بنسكّر المحل.
 ui.added,%s added to the menu!,تمت إضافة %s إلى القائمة!
 ui.enhanced,%s: %s,%s: %s
 ui.requires,Requires %s first.,يتطلب %s أولًا.
@@ -87,7 +88,6 @@ ui.bought,Bought %s.,اشتريت %s.
 ui.already_running,Already running.,الحملة نشطة بالفعل.
 ui.started,%s started.,بدأت %s.
 ui.rep_low,Your fame is not high enough for this place yet.,شهرتك مب كافية لهالمكان بعد.
-ui.loan,Your cousin lent you %s. Buy only what you can sell today!,أقرضك ابن عمك %s. اشترِ فقط ما تستطيع بيعه اليوم!
 ui.off_menu,%s is OFF the menu. Customers can't buy it.,%s خارج القائمة. لن يشتريه الزبائن.
 ui.no_food,No food is ON the menu! Switch a dish on first.,لا يوجد طعام في القائمة! فعّل طبقًا أولًا.
 ui.buy_first,Buy some supplies first!,اشترِ بعض المؤن أولًا!
@@ -394,8 +394,9 @@ ui.g_claim,Claim reward,استلم المكافأة
 ui.g_progress,%d%% there,%d%% تم
 ui.g_done,Done,منجز
 ui.g_all_done,You have done everything on the list. More goals are coming.,أنجزت كل ما في القائمة. أهداف أخرى قادمة.
-ui.g_ok,"Thanks, Uncle!",شكرًا يا عمي!
+ui.g_ok,Onwards!,يلا نكمّل
 mentor.saeed,Uncle Saeed,العم سعيد
+mentor.maryam,Maryam,مريم
 ui.x_title,Your story so far,قصتك حتى الآن
 ui.x_served,Customers served,زبائن تم تقديمهم
 ui.x_best_served,Best day (customers),أفضل يوم (زبائن)
@@ -407,64 +408,64 @@ ui.x_stages,Stages built,مراحل مبنية
 ui.x_places,Places visited,أماكن زرتها
 goal.first_30,First eight,أول ثمانية
 goal.first_30.desc,Serve 8 customers in one day.,قدّم لثمانية زبائن في يوم واحد.
-goal.first_30.say,"Eight in a day! My old cart never did that in its first week. Here, for the charcoal.",ثمانية في يوم! عربتي القديمة ما فعلتها في أسبوعها الأول. خذ، للفحم.
+goal.first_30.say,"Eight in a day! Uncle Saeed says his cart never did that in its first week. He sent this over, for the charcoal.",ثمانية في يوم! عمي سعيد يقول عربته ما سوّتها في أول أسبوع. وطرّش لنا هذي، حق الفحم.
 goal.counter1,A proper counter,كاونتر حقيقي
 goal.counter1.desc,Upgrade the Counter to level 1 in Build.,طوّر الكاونتر إلى المستوى 1 من البناء.
-goal.counter1.say,See how the line moves now? Every dirham you put in the counter comes back in the queue.,أرأيت كيف يتحرك الطابور؟ كل درهم تضعه في الكاونتر يعود إليك في الطابور.
+goal.counter1.say,See how the line moves now? Every dirham we put into the counter comes back through the queue.,شفت كيف الطابور يمشي الحين؟ كل درهم نحطّه في الكاونتر يرجع لنا من الطابور.
 goal.stars15,Known on the street,معروف في الفريج
 goal.stars15.desc,Reach the fame level Known on the street.,وصّل شهرتك لمستوى: معروف في الفريج.
-goal.stars15.say,People are talking about you in the souq. Keep the chicken fresh and they will keep talking.,الناس يتحدثون عنك في السوق. أبقِ الدجاج طازجًا وسيستمرون.
+goal.stars15.say,"They are talking about us in the souk. I’ll keep the chicken fresh, and they will keep talking.",الناس يسولفون عنّا في السوق. أنا بخلّي الدجاج طازج، وهم بيكمّلون السوالف.
 goal.dish1,Better plates,صحن أطيب
 goal.dish1.desc,Upgrade any dish once (open a dish in the menu).,طوّر أي طبق مرة واحدة (افتح الطبق من القائمة).
-goal.dish1.say,"Taste is what people remember. One better skewer turns the faces green, and a happy guest brings his friends.",الطعم هو ما يتذكره الناس. سيخ أطيب يجعل الوجوه خضراء، والزبون السعيد يأتي بأصحابه.
+goal.dish1.say,"Taste is what people remember. One better skewer turns the faces green, and a happy guest brings friends.",الطعم هو اللي يتذكّرونه الناس. سيخ أطيب يخلّي الوجوه خضرا، والزبون المبسوط يييب ربعه.
 goal.served200,A hundred and fifty,مئة وخمسون
 goal.served200.desc,Serve 150 customers in total.,قدّم لمئة وخمسين زبونًا إجمالًا.
-goal.served200.say,A hundred and fifty! I remember my hundred-and-fiftieth customer. He complained about the salad. Keep the veg fresh.,مئة وخمسون! أذكر زبوني المئة والخمسين. اشتكى من السلطة. أبقِ الخضار طازجة.
+goal.served200.say,A hundred and fifty guests! Uncle Saeed still remembers his hundred-and-fiftieth: he complained about the salad. So I keep our veg fresh.,مية وخمسين زبون! عمي سعيد للحين يذكر زبونه المية والخمسين: اشتكى من السلطة. عشان جي أنا حريصة على خضارنا.
 goal.creek,Down to the Creek,إلى الخور
 goal.creek.desc,Set up a day at Creek Park.,افتح يومًا في حديقة الخور.
-goal.creek.say,The Creek crowd is patient but they feel the heat. Shade is money there.,زبائن الخور صبورون لكنهم يشعرون بالحر. الظل هناك مال.
+goal.creek.say,"The Creek crowd is patient, but they feel the heat. Shade is money here.",أهل الخور صبورين، بس الحر يتعبهم. الظل هني فلوس.
 goal.grill3,A hotter grill,شواية أحمى
 goal.grill3.desc,Take the Charcoal Grill to level 2.,ارفع شواية الفحم إلى المستوى 2.
-goal.grill3.say,Now the kitchen keeps up with the counter. That is the whole secret of this business.,الآن المطبخ يلاحق الكاونتر. هذا سر المهنة كلها.
+goal.grill3.say,Now my grill keeps up with your counter. That is the whole secret of this trade.,الحين شوّايتي تلحق على الكاونتر. هذا سر الشغلة كلها.
 goal.stall,Market stall,بسطة السوق
 goal.stall.desc,Build the Market Stall stage.,ابنِ مرحلة بسطة السوق.
-goal.stall.say,"A stall! Now you can reach the Metro. And put a spit in there, shawarma sells itself.",بسطة! الآن تصل إلى المترو. وضع سيخًا فيها، الشاورما تبيع نفسها.
+goal.stall.say,"A stall of our own! Now the Metro crowd is within reach. And once there is a spit in here, shawarma sells itself.",بسطة حقّنا! الحين نقدر نوصل لزباين المترو. ولو حطّينا سيخ، الشاورما تبيع عمرها.
 goal.shawarma,Shawarma on the menu,الشاورما في القائمة
 goal.shawarma.desc,Install the Shawarma Spit and add Shawarma to the menu.,ركّب سيخ الشاورما وأضف الشاورما إلى القائمة.
-goal.shawarma.say,The smell alone brings them. My cousin ran a spit for thirty years on this smell.,الرائحة وحدها تجلبهم. ابن عمي شغّل سيخًا ثلاثين سنة على هذه الرائحة.
+goal.shawarma.say,The smell alone brings them in. A cousin of my uncle ran a spit for thirty years on this smell.,الريحة بروحها تييبهم. ولد عم عمي شغّل سيخ ثلاثين سنة على هالريحة.
 goal.profit400,Three hundred a day,ثلاثمئة في اليوم
 goal.profit400.desc,Make AED 300 profit in one day.,حقق ربح 300 د.إ في يوم واحد.
-goal.profit400.say,"Three hundred clear! Put it back into the stand, not into your pocket, and it becomes three thousand.",ثلاثمئة صافية! أعدها إلى العربة لا إلى جيبك فتصير ثلاثة آلاف.
+goal.profit400.say,"Three hundred clear in a day! We put it back into the stand, not into our pockets, and it becomes three thousand.",ثلاثمية صافي في يوم! نردّها في المحل مب في مخابينا، وتصير ثلاثة آلاف.
 goal.coldbox1,Keep it cold,خلّه بارد
 goal.coldbox1.desc,Buy Cold Storage level 1 in Build.,اشترِ التبريد المستوى 1 من البناء.
-goal.coldbox1.say,"With a cold box, meat bought today still sells tomorrow. Stock today now buys the big packs when they are cheaper, and less goes to waste.",مع التبريد يُباع لحم اليوم غدًا أيضًا. مؤن اليوم تشتري الآن العبوات الكبيرة حين تكون أرخص، ويضيع أقل.
+goal.coldbox1.say,"With a cold box, the meat I buy today still sells tomorrow. Stock today can now buy the big packs when they are cheaper, and less goes to waste.",مع الثلاجة، اللحم اللي أشتريه اليوم ينباع باجر بعد. و«مؤن اليوم» يقدر الحين يشتري العبوات الكبيرة يوم تكون أرخص، ويخرب أقل.
 goal.stars25,Talk of the town,حديث البلد
 goal.stars25.desc,Reach the fame level Talk of the town.,وصّل شهرتك لمستوى: حديث البلد.
-goal.stars25.say,"Talk of the town! Global Village will have you now, and the best corners of the city are yours to choose.",صرت حديث البلد! القرية العالمية تفتح لك أبوابها، وأحسن زوايا المدينة صارت لك تختار منها.
+goal.stars25.say,"Talk of the town! Global Village will have us now, and the best corners of the city are ours to choose.",صرنا حديث البلد! القرية العالمية تفتح لنا بيبانها، وأحسن زوايا المدينة صارت لنا نختار منها.
 goal.truck,On wheels,على عجلات
 goal.truck.desc,Build the Food Truck stage.,ابنِ مرحلة شاحنة الطعام.
-goal.truck.say,"A truck! The Mall, Global Village, the whole city. And a sweets counter, people pay for sugar.",شاحنة! المول والقرية العالمية والمدينة كلها. وركن حلويات، الناس يدفعون للسكر.
+goal.truck.say,"A truck! The Mall, Global Village, the whole city. And a sweets counter: people pay for sugar, and my mother has been waiting to prove it.",شاحنة! المول والقرية العالمية والمدينة كلها. وركن حلويات: الناس يدفعون حق الحلو، وأمي من زمان تتريّا تثبت هالشي.
 goal.downtown,Big city,المدينة الكبيرة
 goal.downtown.desc,"Sell a day at Downtown, the Mall or Global Village.",بع يومًا في داون تاون أو المول أو القرية العالمية.
-goal.downtown.say,Look at that crowd. Keep the line moving and they will pay whatever the board says.,انظر إلى هذا الزحام. حرّك الطابور وسيدفعون ما تقوله اللوحة.
+goal.downtown.say,"Look at that crowd. If we keep the line moving, they will pay whatever the board says.",شوف هالزحمة. لو خلّينا الطابور يمشي، بيدفعون اللي تقوله اللوحة.
 goal.levels20,Twenty levels,عشرون مستوى
 goal.levels20.desc,Own 20 station levels in total.,امتلك 20 مستوى محطات إجمالًا.
-goal.levels20.say,"Twenty levels. You build like my late father: a little every day, never a loan.",عشرون مستوى. تبني مثل والدي رحمه الله: قليلًا كل يوم، وبلا قروض.
+goal.levels20.say,"Twenty levels. We build like my late grandfather did: a little every day, never a loan.",عشرين مستوى. نبني مثل يدّي الله يرحمه: شوي كل يوم، وبلا ديون.
 goal.kiosk,A place of your own,مكان خاص بك
 goal.kiosk.desc,Build a Kiosk with a terrace at a location.,ابنِ كشكًا مع تراس في موقع.
-goal.kiosk.say,"Tables! Now they sit, they order tea, they bring their families. This is where it starts to grow on its own.",طاولات! الآن يجلسون ويطلبون الشاي ويحضرون عائلاتهم. من هنا يبدأ النمو وحده.
+goal.kiosk.say,"Tables! Now they sit, order tea and bring their families. This is where it starts to grow on its own.",طاولات! الحين يقعدون ويطلبون شاي ويييبون أهلهم. من هني يبدا المحل يكبر بروحه.
 goal.diners50,Eight diners,ثمانية جالسين
 goal.diners50.desc,Seat 8 dine-in customers in one day.,أجلس 8 زبائن للأكل في المكان في يوم واحد.
-goal.diners50.say,"Eight at the tables. Keep them clean, nobody sits at a dirty table twice.",ثمانية على الطاولات. أبقها نظيفة، لا أحد يجلس على طاولة متسخة مرتين.
+goal.diners50.say,Eight at our tables. I keep them clean: nobody sits at a dirty table twice.,ثمانية على طاولاتنا. أنا أخلّيها نظيفة: ما حد يقعد على طاولة وصخة مرتين.
 goal.served300,Three hundred in a day,ثلاثمئة في يوم
 goal.served300.desc,Serve 300 portions in one day.,قدّم ثلاثمئة طبق في يوم واحد.
-goal.served300.say,"Three hundred plates in a day. I am proud of you, really.",ثلاثمئة طبق في يوم. فخور بك، صدقًا.
+goal.served300.say,"Three hundred plates in a day. I am proud of us, truly.",ثلاثمية صحن في يوم. والله إني فخورة فينا.
 goal.levels60,Sixty levels,ستون مستوى
 goal.levels60.desc,Own 60 station levels in total.,امتلك 60 مستوى محطات إجمالًا.
-goal.levels60.say,You know every station better than I ever did. Time to think about a restaurant.,تعرف كل محطة أفضل مما عرفتها يومًا. حان وقت التفكير في مطعم.
+goal.levels60.say,"We know every station better than Uncle Saeed ever did, and he says so himself. Time to think about a restaurant.",نعرف كل محطة أحسن من عمي سعيد، وهو بنفسه يقولها. آن الأوان نفكّر في مطعم.
 goal.stars45,Dubai legend,أسطورة دبي
 goal.stars45.desc,Reach the fame level Dubai legend.,وصّل شهرتك لمستوى: أسطورة دبي.
-goal.stars45.say,A Dubai legend. People drive across the city for your mashawi now.,أسطورة دبي. الناس يقطعون المدينة عشان مشاويك الحين.
+goal.stars45.say,A Dubai legend. People drive across the city for our mashawi now.,أسطورة دبي. الناس يقطعون المدينة كلها عشان مشاوينا الحين.
 ui.stock_today,Stock today · %s,مؤن اليوم · %s
 ui.stock_ready,Stocked for today,مؤن اليوم جاهزة
 ui.stock_hint,Top up for the forecast crowd with a small buffer. Uses your current stock and keeps rent and wages aside.,تكملة المؤن حسب الزبائن المتوقعين مع احتياط بسيط. تراعي مخزونك وتحتفظ بالإيجار والأجور.
@@ -520,7 +521,7 @@ ui.r_goal_ready,A goal is ready to claim.,هدف جاهز لاستلام مكا�
 ui.r_open_goals,Open Goals,افتح الأهداف
 guide.title,A little help from the grill,نصائح من عند الشواية
 guide.help,How to play,كيف ألعب
-guide.host,Your grill partner,شريكتك في المشاوي
+guide.host,Maryam,مريم
 guide.try,LET’S TRY THIS,خلّنا نجرّب
 guide.back,Back,السابق
 guide.next,Next,التالي
@@ -575,7 +576,7 @@ coach.restock,We need ingredients before opening. Visit Supplies and stock today
 coach.report.live,"You served %d guests. Profit: %s. Price complaints: %d; left waiting: %d. Look at the report, then tap Next day.",خدمت %d زبون. الربح: %s. شكاوى السعر: %d؛ اللي راحوا من الانتظار: %d. راجع التقرير واضغط اليوم التالي.
 coach.campaign.wait,Keep money for food and wages first. You can inspect this campaign and save it for later.,خلّ فلوس للأكل والرواتب أول. شوف الحملة وخلّها لبعدين إذا الميزانية ما تسمح.
 coach.welcome.title,Beside the grill,عند الشواية
-coach.welcome.say,"Ahlan! You make the decisions; I’ll help you practise. Let’s prepare a dish, serve real guests and learn from the results.",يا هلا! القرارات لك وأنا أساعدك تتدرّب. نجهّز صنف، نخدم زبائن ونتعلّم من النتيجة.
+coach.welcome.say,"Ahlan, I’m Maryam! I cook, and you run the stand with me. Let’s prepare a dish, serve real guests and learn from the results.",يا هلا، أنا مريم! أنا أطبخ وإنت تدير المحل وياي. نجهّز صنف، نخدم زباين ونتعلّم من النتيجة.
 coach.welcome.done,We’ll take it one action at a time.,بنمشي خطوة خطوة.
 coach.menu.title,Choose what we sell,نختار اللي نبيعه
 coach.menu.say,Tap Menu below. I’ll stay beside you while you use the real controls.,اضغط القائمة تحت. ببقى وياك وإنت تجرّب الأزرار بنفسك.
@@ -744,3 +745,58 @@ fame.ui.reward,+ fame,+ شهرة
 rpt.local_fame,Fame here,الشهرة هني
 adv.buy_quality_n,"Tastier food: %s. About %d more guests a day leave happy, and happy guests build your fame. Worth about +%s a day.",أكل ألذ: %s. تقريبًا %d زبون زيادة يطلعون مبسوطين كل يوم، والمبسوطين يبنون شهرتك. يسوى تقريبًا +%s في اليوم.
 adv.buy_quality_1,"Tastier food: %s. About 1 more guest a day leaves happy, and happy guests build your fame. Worth about +%s a day.",أكل ألذ: %s. تقريبًا زبون زيادة يطلع مبسوط كل يوم، والمبسوطين يبنون شهرتك. يسوى تقريبًا +%s في اليوم.
+story.title,Maryam’s notebook,دفتر مريم
+story.page,Page %d of %d,الصفحة %d من %d
+story.ok,Turn the page,اقلب الصفحة
+story.empty,The pages fill in as the stand grows.,الصفحات تنكتب كل ما كبر المحل.
+story.cart.title,Uncle Saeed’s cart,عربة عمي سعيد
+story.cart.text,"I’m Maryam. Uncle Saeed grilled on this cart at Souk Al Seef for thirty years, and this morning he put its handle in my hands, with his old recipe notebook. “Feed them like family,” he said. I cook; you keep the till. Let’s make him proud.",أنا مريم. عمي سعيد شوى على هالعربة في سوق السيف ثلاثين سنة، واليوم الصبح سلّمني مقبضها ووياه دفتر وصفاته القديم. قال لي: «أكّليهم مثل أهلج». أنا أطبخ وإنت تمسك الصندوق. يلا نرفع راسه.
+story.first_guests.title,The first plate,أول صحن
+story.first_guests.text,"My first guest was Bu Rashid, the abra captain. He ate at this cart before I was born. He took one bite, nodded, and paid without asking the price. I have never been so nervous about a nod.",أول زبون كان بو راشد، نوخذة العبرة. كان ياكل من هالعربة قبل لا أنولد. خذ لقمة، هزّ راسه، ودفع بدون ما يسأل عن السعر. عمري ما خفت من هزّة راس مثل اليوم.
+story.known.title,They know my name,عرفوا اسمي
+story.known.text,"A woman at the spice stall called across the lane: “Maryam, save me two skewers!” Yesterday I was “Saeed’s niece”. Today the souk knows my name.",حرمة من دكان البهارات نادتني من آخر السكة: «مريم، خلّي لي سيخين!». أمس كنت «بنت أخو سعيد». اليوم السوق يعرف اسمي.
+story.stall.title,A roof over the coals,سقف فوق الجمر
+story.stall.text,"We have a canopy now, and a counter I do not have to fold away at night. Uncle Saeed came to look. He ran his hand along the wood and said nothing, which from him is a whole speech.",صار عندنا مظلّة، وكاونتر ما أطويه كل ليلة. عمي سعيد يا يشوف. مرّر إيده على الخشب وما قال شي، وهذي منه خطبة كاملة.
+story.first_rent.title,Leaving the souk,نطلع من السوق
+story.first_rent.text,"For the first time we rolled out past the last lantern of the souk. Rent to pay, strangers to feed. The notebook has a line for today: “New street, same fire.”",أول مرة نطلع أبعد من آخر فنر في السوق. إيجار لازم يندفع، وناس ما نعرفهم لازم ناكّلهم. في الدفتر سطر حق هاليوم: «شارع يديد، ونفس النار».
+story.favourite.title,Friday families,عوايل الجمعة
+story.favourite.text,"One family comes every Friday after prayers now, three generations on one bench. Their little girl, Hessa, watches my hands on the skewers the way I once watched my uncle’s. I let her salt the tomatoes.",في عايلة تيينا كل جمعة عقب الصلاة، ثلاث أجيال على كرسي واحد. بنتهم الصغيرة حصة تطالع إيديني على الأسياخ مثل ما كنت أطالع إيدين عمي. خلّيتها تملّح الطماط.
+story.truck.title,Wheels,عجلات
+story.truck.text,"A truck! I painted the name myself and got more paint on my abaya than on the door. Uncle Saeed’s cart stands in our courtyard now, polished, with a plant on it. It has earned its rest.",شاحنة! صبغت الاسم بإيدي، ويا صبغ على عباتي أكثر من اللي يا على الباب. عربة عمي سعيد الحين في حوشنا، ملمّعة وفوقها زرعة. تستاهل ترتاح.
+story.crew.title,Not alone any more,مب بروحي
+story.crew.text,"Today I paid a wage for the first time. Someone’s rent depends on my fire now. I counted the notes twice, then once more to be sure.",اليوم دفعت راتب أول مرة. صار في بيت يعتمد على ناري. عدّيت الفلوس مرتين، وعقب مرة ثالثة عشان أتأكد.
+story.talk.title,An offer,عرض
+story.talk.text,"A man in a fine suit offered to buy the recipe notebook, for a serious price. I told him the recipes are written down, but that is not what he wants to buy: he wants thirty years of early mornings. Those are not for sale.",ريّال لابس بدلة زينة عرض يشتري دفتر الوصفات، وبسعر محترم. قلت له الوصفات مكتوبة، بس اللي يبا يشتريه مب الدفتر: يبا ثلاثين سنة من قومة الفجر. وهذي ما تنباع.
+story.kiosk.title,Four walls,أربع يدران
+story.kiosk.text,"Walls, a window, tables. My mother sat at the first one, ordered tea, and then corrected the way I fold the napkins. Her saffron cake goes on the menu the day we have a sweets counter. She has already decided.",يدران، ودريشة، وطاولات. أمي قعدت على أول طاولة وطلبت شاي، وعقب صلّحت لي طيّة المناديل. كيكة الزعفران مالها بتنزل في القائمة يوم يصير عندنا ركن حلويات. هي مقرّرة وخالصة.
+story.restaurant.title,The first table,أول طاولة
+story.restaurant.text,"We opened the doors of a real restaurant today. I kept one table by the window reserved, and at noon Uncle Saeed sat down at it. He ordered chicken tikka, the first recipe in his notebook. He said it needed nothing.",اليوم فتحنا بيبان مطعم صدق. حجزت طاولة عند الدريشة، والظهر يا عمي سعيد وقعد عليها. طلب تكة دجاج، أول وصفة في دفتره. قال ما ناقصها شي.
+story.legend.title,Across the city,من آخر المدينة
+story.legend.text,"People cross the whole city for our mashawi now. Bu Rashid tells his passengers that he discovered me. Hessa works the grill at weekends, and salts the tomatoes without being asked.",الناس يقطعون المدينة كلها عشان مشاوينا. بو راشد يقول لركّابه إنه هو اللي اكتشفني. وحصة تشتغل على الشواية في الإجازات، وتملّح الطماط بدون ما حد يقول لها.
+story.flagship.title,The last page,آخر صفحة
+story.flagship.text,"The flagship is open. Tonight I turned to the last page of Uncle Saeed’s notebook. It is blank, except for one line in his handwriting: “This one is yours, Maryam.” Tomorrow I start writing.",افتتحنا الفرع الرئيسي. الليلة فتحت آخر صفحة في دفتر عمي سعيد. فاضية، إلا من سطر واحد بخطّه: «هذي صفحتج يا مريم». باجر أبدا أكتب.
+over.title,The stand has closed,سكّرنا المحل
+over.debt,"The till stayed below zero for %d mornings. Rent and wages went unpaid, and nobody lends to a stand in debt. We had to close.",الصندوق تمّ تحت الصفر %d صباح ورا بعض. الإيجار والرواتب ما اندفعت، وما حد يسلّف محل مديون. اضطرّينا نسكّر.
+over.empty,"There is nothing left to sell and no money for supplies, and nobody refills an empty till. We had to close.",ما بقى شي نبيعه ولا فلوس نشتري فيها مؤن، وما حد يعبّي صندوق فاضي. اضطرّينا نسكّر.
+over.stats,"We traded for %d days, served %d guests and became %s.",اشتغلنا %d يوم، خدمنا %d زبون وصرنا «%s».
+over.best,Our best day cleared %s.,أحسن يوم ربحنا فيه %s.
+over.say,"Every cook closes a stand once. I still have the notebook, and you know the street now. Let’s start again, wiser.",كل طبّاخ يسكّر محل مرّة في حياته. الدفتر للحين عندي، وإنت الحين تعرف السوق. نبدا من يديد وإحنا أشطر.
+over.again,Start again,نبدا من يديد
+debt.warn,"The till is %s below zero and nobody lends to us. Bring it back above zero within %d more days, or the stand closes.",الصندوق ناقص %s وما حد يسلّفنا. رجّعه فوق الصفر خلال %d يوم، ولا بنسكّر المحل.
+debt.last,"The till is %s below zero. Today is the last day to bring it back above zero, or the stand closes.",الصندوق ناقص %s. اليوم آخر يوم نرجّعه فوق الصفر، ولا بنسكّر المحل.
+cloud.title,Online save,حفظ على الإنترنت
+cloud.sign_in,Sign in with Google to save online,سجّل بحساب Google للحفظ على الإنترنت
+cloud.signed_in,Saved online: %s,محفوظ على الإنترنت: %s
+cloud.out_note,"While you are signed in, every saved day is also kept online and can be opened on another device.",طول ما إنت مسجّل، كل يوم ينحفظ على الإنترنت بعد وتقدر تفتحه من جهاز ثاني.
+cloud.stay,Stay signed in,خلّني مسجّل
+cloud.sign_out,Sign out,تسجيل الخروج
+cloud.loaded,Your online save is on this device now.,حفظك من الإنترنت صار على هالجهاز.
+cloud.choose,Two saved stands,محلّين محفوظين
+cloud.choose.cloud,"Online: day %d, %s",على الإنترنت: اليوم %d، %s
+cloud.choose.local,"This device: day %d, %s",هالجهاز: اليوم %d، %s
+cloud.choose.note,Only one can be kept. The other is replaced.,واحد بس يتم. الثاني بيتبدّل.
+cloud.use_cloud,Use the online one,استخدم اللي على الإنترنت
+cloud.use_local,Keep this device,خلّ هالجهاز
+ui.s_for,For: %s,حق: %s
+ui.m_locked_info,Sells for about %s. Costs about %s to make.,ينباع تقريبًا بـ %s. ويكلّف تقريبًا %s.
+ui.m_special_effect,"+%d%% taste for this dish: more guests leave with a green face, and green faces build your fame.","+%d%% في طعم هالصنف: زباين أكثر يطلعون بوجه أخضر، والوجوه الخضرا تبني شهرتك."

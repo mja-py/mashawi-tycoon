@@ -46,6 +46,8 @@ try {
     await tap('continue_game');
     await waitPhase(page, 'prep');
     await page.waitForTimeout(650);
+    // a continued game opens the morning on the next page of Maryam's story: turn it
+    if (await page.evaluate(() => !!window.godotMenuTargets?.dialog_ok)) { await tap('dialog_ok'); await page.waitForTimeout(500); }
     await tap('open_shop');
     await waitPhase(page, 'day');
     await page.evaluate(() => {

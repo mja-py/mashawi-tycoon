@@ -176,6 +176,8 @@ func _process(delta: float) -> void:
 		# Keep a partial tick. A hitch must not leave a backlog of full ticks.
 		_accumulator = fmod(_accumulator, tick_time)
 	if running:
+		# Bodies are drawn between ticks every frame, before hands and props are read from them.
+		world.render_between(clampf(_accumulator / tick_time, 0.0, 1.0))
 		if ticks > 0:
 			world.render_service()
 			if not _closing:

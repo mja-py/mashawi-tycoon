@@ -11,6 +11,8 @@ const GRAPHICS_WEB_KEY := "mashawi_graphics"
 var world: World
 var sim: DaySim
 var hud: Node
+## Online saves behind Google sign-in (web only; scripts/core/cloud_save.gd).
+var cloud: Node
 var phase: Phase = Phase.TITLE
 var frame_cap := 60
 var render_scale := 0
@@ -32,6 +34,8 @@ func _ready() -> void:
 	sim = DaySim.new()
 	add_child(sim)
 	sim.finished.connect(_on_day_finished)
+	cloud = load("res://scripts/core/cloud_save.gd").new()
+	add_child(cloud)
 	var hud_script := load("res://scripts/ui/hud.gd")
 	if hud_script:
 		hud = hud_script.new()
@@ -378,7 +382,17 @@ func show_prep() -> void:
 	if hud:
 		hud.show_prep()
 	Game.save()
+	if hud and not Game.day_committed():
+		hud.morning_events()
 	_publish_state()
+
+## After the stand closed for good: a new stand on day 1. A player who finished the guided
+## first day is not walked through it again (Maryam is in How to play).
+func restart_after_close() -> void:
+	var learned: bool = bool(Game.tutorial.get("completed", false))
+	_enter_prep(Game.new_game, func():
+		if hud and not learned:
+			hud.start_tutorial(true))
 
 func start_day(skip_weather_roll: bool = false) -> void:
 	if phase != Phase.PREP:
@@ -581,9 +595,9 @@ func _autoplay(days: int) -> void:
 			# `--buys`: the morning's purchases, the wage bill and the campaigns that ran
 			print("    buys %s | wages %.0f | promos %s" % [", ".join(Autoplayer.last_buys), float(r.get("wages", 0.0)), ",".join(r.get("promos", []))])
 		if int(r["day"]) % 10 == 0:
-			print("    ... total profit %.0f, %d purchases, goals claimed %d, loans %d" % [total_profit, buys, Game.goals_claimed.size(), Game.bailouts])
-	print("autoplay: %d days in %.1f s, total profit %.0f, %d purchases, %d goals, %d loans" % [days, (Time.get_ticks_msec() - started) / 1000.0,
-		total_profit, buys, Game.goals_claimed.size(), Game.bailouts])
+			print("    ... total profit %.0f, %d purchases, goals claimed %d, debt mornings %d" % [total_profit, buys, Game.goals_claimed.size(), Game.debt_mornings])
+	print("autoplay: %d days in %.1f s, total profit %.0f, %d purchases, %d goals, %d debt mornings%s" % [days, (Time.get_ticks_msec() - started) / 1000.0,
+		total_profit, buys, Game.goals_claimed.size(), Game.debt_mornings, "" if Game.over == "" else ", CLOSED (%s)" % Game.over])
 	get_tree().quit()
 
 ## The policies (greedy investor, prices, supplies, the old basic player) live in

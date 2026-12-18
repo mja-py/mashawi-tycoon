@@ -5,9 +5,57 @@ extends Node
 var _cache := {}
 var _weather := {}
 
+## The painted picture of a card (`assets/textures/icons/<kind>-<id>.png`, from
+## tools/make_painted_icons.py), or null: kind is dish, ing, station, stage or promo.
+func painted(kind: String, id: String) -> Texture2D:
+	var key := "painted:%s-%s" % [kind, id]
+	if not _cache.has(key):
+		var path := "res://assets/textures/icons/%s-%s.png" % [kind, id]
+		_cache[key] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _cache[key]
+
+## A card's picture: the painted one when it exists, else the model rendered as before.
+func card_icon(kind: String, id: String, model: String, size: int = 128) -> Texture2D:
+	var art := painted(kind, id)
+	return art if art != null else model_icon(model, size)
+
 func dish_icon(id: String) -> Texture2D:
 	var locked := not bool(Game.menu.get(id, {}).get("unlocked", true))
+	var art := painted("dish", id)
+	if art != null:
+		return _locked_copy("dish", id, art) if locked else art
 	return model_icon(Data.MENU_ITEMS[id]["model"], 192, 1.0, true, locked)
+
+## A painted dish not on the menu yet: greyed, with the padlock baked in (once per session).
+func _locked_copy(kind: String, id: String, art: Texture2D) -> Texture2D:
+	var key := "painted:%s-%s:locked" % [kind, id]
+	if not _cache.has(key):
+		var img := art.get_image()
+		if img == null or img.is_empty():
+			return art
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		_mute(img)
+		_padlock(img)
+		_cache[key] = ImageTexture.create_from_image(img)
+	return _cache[key]
+
+func _mute(img: Image) -> void:
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var c := img.get_pixel(x, y)
+			var grey := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+			var muted := c.lerp(Color(grey, grey, grey, c.a), 0.72)
+			img.set_pixel(x, y, Color(muted.r * 0.78, muted.g * 0.78, muted.b * 0.78, c.a))
+
+func _padlock(img: Image) -> void:
+	var u := img.get_width() / 192.0
+	_disc(img, 157 * u, 38 * u, 21 * u, Color("403e35"))
+	_disc(img, 157 * u, 33 * u, 9 * u, Color("eddbb8"))
+	_disc(img, 157 * u, 33 * u, 5 * u, Color("403e35"))
+	_rect(img, 145 * u, 34 * u, 24 * u, 17 * u, Color("eddbb8"))
+	_rect(img, 155 * u, 40 * u, 4 * u, 6 * u, Color("403e35"))
 
 func model_icon(model: String, size: int = 128, zoom: float = 1.0, plated: bool = false, locked: bool = false) -> Texture2D:
 	var key := ("dish:" if plated else "model:") + model
@@ -100,18 +148,8 @@ func _finish_icon(vp: SubViewport, tex: ImageTexture, locked: bool = false) -> v
 		if locked:
 			# Bake the availability treatment too; no live shader or font glyphs.
 			# One pass over 192x192 per locked dish, once per session.
-			for y in range(img.get_height()):
-				for x in range(img.get_width()):
-					var c := img.get_pixel(x, y)
-					var grey := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
-					var muted := c.lerp(Color(grey, grey, grey, c.a), 0.72)
-					img.set_pixel(x, y, Color(muted.r * 0.78, muted.g * 0.78, muted.b * 0.78, c.a))
-			var u := img.get_width() / 192.0
-			_disc(img, 157 * u, 38 * u, 21 * u, Color("403e35"))
-			_disc(img, 157 * u, 33 * u, 9 * u, Color("eddbb8"))
-			_disc(img, 157 * u, 33 * u, 5 * u, Color("403e35"))
-			_rect(img, 145 * u, 34 * u, 24 * u, 17 * u, Color("eddbb8"))
-			_rect(img, 155 * u, 40 * u, 4 * u, 6 * u, Color("403e35"))
+			_mute(img)
+			_padlock(img)
 		tex.set_image(img)
 	vp.queue_free()
 

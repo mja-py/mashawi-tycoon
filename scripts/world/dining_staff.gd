@@ -10,6 +10,8 @@ const TRAY_TRANSFER_SECONDS := 0.35
 var site: Plot
 var index := 0
 var state: State = State.IDLE
+## Where the current tick started (render_between draws between it and `position`).
+var _step_from := Vector3.ZERO
 var model: Node3D
 var tray: Node3D
 var _cloth: Node3D
@@ -185,9 +187,20 @@ func render_service() -> void:
 		var progress := clampf(_meal_elapsed / DISH_TRANSFER_SECONDS, 0.0, 1.0)
 		_meal.global_position = _meal_from.lerp(_meal_target, 0.5 - 0.5 * cos(PI * progress))
 
+## Draw the body between the last two ticks (see Customer.render_between).
+func render_between(alpha: float) -> void:
+	if model == null:
+		return
+	var back := (_step_from - position) * (1.0 - alpha)
+	if back.length_squared() > 0.04:
+		back = Vector3.ZERO
+	model.position.x = back.x
+	model.position.z = back.z
+
 func step(delta: float) -> void:
 	if model == null:
 		return
+	_step_from = position
 	ModelLib.step_pose(model, delta)
 	model.rotation.y = rotate_toward(model.rotation.y, _yaw, delta * 8.0)
 	_tray_transfer = move_toward(_tray_transfer, 1.0, delta / TRAY_TRANSFER_SECONDS)

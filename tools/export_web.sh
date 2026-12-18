@@ -5,7 +5,7 @@ G=/Applications/Godot.app/Contents/MacOS/Godot
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p build/web
 "$G" --headless --path . --export-release Web build/web/index.html > build/web-export.log 2>&1 || { cat build/web-export.log; exit 1; }
-cp web/static/.nojekyll web/static/cover.jpg web/static/loading-art.webp build/web/
+cp web/static/.nojekyll web/static/cover.jpg web/static/loading-art.webp web/static/cloud-config.js web/static/cloud.js build/web/
 cp LICENSE.txt assets/fonts/OFL-BalooBhaijaan2.txt build/web/
 # Include the shell artwork and notices in the versioned offline cache.
 python3 - <<'PY'
@@ -15,7 +15,7 @@ import re
 p = Path('build/web/index.service.worker.js')
 s, count = re.subn(r'(const CACHED_FILES = )(\[[^\n]*\]);',
                   lambda m: m[1] + json.dumps(json.loads(m[2]) + [
-                      'loading-art.webp', 'LICENSE.txt', 'OFL-BalooBhaijaan2.txt']) + ';',
+                      'loading-art.webp', 'cloud-config.js', 'cloud.js', 'LICENSE.txt', 'OFL-BalooBhaijaan2.txt']) + ';',
                   p.read_text())
 if count != 1:
     raise SystemExit('Export changed: could not add shell assets to offline cache')

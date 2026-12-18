@@ -23,7 +23,8 @@ for (let i = 1; i <= 2; i++) {
   check(sw.active, `visit ${i}: service worker active`);
   if (i === 2) {
     // the 40 MB wasm may still be caching during visit 1; by the 2nd visit everything must be there
-    check(sw.cached.some(f => f.endsWith('.wasm')) && sw.cached.some(f => f.endsWith('.pck')), 'visit 2: wasm and pck cached');
+    // (the studio site on Cloudflare ships the engine gzipped as index.wasm.gz: no file there may pass 25 MiB)
+    check(sw.cached.some(f => f.endsWith('.wasm') || f.endsWith('.wasm.gz')) && sw.cached.some(f => f.endsWith('.pck')), 'visit 2: wasm and pck cached');
     check(sw.cached.includes('loading-art.webp'), 'visit 2: loading artwork cached');
     check(sw.controller, 'visit 2: page controlled by the service worker');
     await armReady(page);

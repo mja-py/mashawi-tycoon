@@ -132,6 +132,11 @@ var _money_kind_next := ""
 var _money_bounce_at := -1.0
 var _money_flash_tween: Tween
 var _toast_frame := -1
+## The online-save buttons (title, Settings): shown only where a provider is configured.
+var _cloud_title: Button
+var _cloud_settings: Button
+## A choice between the online save and this device's that arrived during a day.
+var _cloud_choice := {}
 ## Bar and backdrop styles of this HUD only: their expand margins carry the colour out to
 ## the screen edges while the contents stay inside the safe area (notch, home bar).
 var _bleed_top: StyleBoxFlat
@@ -152,6 +157,10 @@ func _ready() -> void:
 	Game.goal_claimed.connect(_on_goal_claimed)
 	Game.fame_level_up.connect(_on_fame_level_up)
 	Loc.language_changed.connect(_on_language_changed)
+	if main and main.cloud:
+		main.cloud.changed.connect(_refresh_cloud)
+		main.cloud.conflict.connect(_on_cloud_conflict)
+		main.cloud.adopted.connect(_on_cloud_adopted)
 	if main and main.sim:
 		main.sim.clock_changed.connect(_on_clock)
 		main.sim.stats_changed.connect(_on_stats)
@@ -1070,6 +1079,10 @@ func _build_title() -> void:
 	credits.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	credits.pressed.connect(_show_credits)
 	tools_row.add_child(credits)
+	_cloud_title = _menu_target(_button("", "Ghost", Vector2(0, 52)), "cloud_title")
+	_cloud_title.pressed.connect(_cloud_pressed)
+	v.add_child(_cloud_title)
+	_refresh_cloud()
 
 # ================================================================= phases
 
@@ -1768,6 +1781,13 @@ func _toast(text: String, kind: String = "info") -> void:
 	_toast_tween.tween_callback(func(): toast.visible = false)
 
 func _on_open_shop() -> void:
+	if Game.over != "":
+		show_game_over()
+		return
+	if not Game.food_on_sale() and Game.close_if_stranded():
+		# nothing to sell, no money for stock, no reward waiting: there is no day to open
+		show_game_over()
+		return
 	if not Game.food_on_sale():
 		var any_food_unlocked_off := false
 		for id in Data.MENU_ITEMS:
@@ -1835,6 +1855,10 @@ func _show_graphics() -> void:
 	var help := _menu_target(_button(tr("guide.help"), "Ghost", Vector2(0, 52)), "guide_settings")
 	help.pressed.connect(show_guide)
 	gfx.add_child(help)
+	_cloud_settings = _menu_target(_button("", "Ghost", Vector2(0, 52)), "cloud_settings")
+	_cloud_settings.pressed.connect(_cloud_pressed)
+	gfx.add_child(_cloud_settings)
+	_refresh_cloud()
 	var sound := VBoxContainer.new()
 	sound.add_theme_constant_override("separation", 8)
 	sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2354,7 +2378,14 @@ func _supply_roll_card(index: int) -> PanelContainer:
 	var id := _roll_ids[index]
 	var def: Dictionary = Data.INGREDIENTS[id]
 	var stock := "%d %s" % [int(Game.inventory.get(id, 0)), tr(def["unit"])]
-	var card := _model_roll_card("ingredient", def["model"], tr(def["name"]), stock)
+	var card := _model_roll_card("ingredient", def["model"], tr(def["name"]), stock, ["ing", id])
+	# which dishes on the menu it goes into
+	var used: Array[String] = []
+	for item_id in Data.MENU_ITEMS:
+		if Game.menu[item_id]["unlocked"] and Economy.portion_ingredients(item_id, Game.menu[item_id]).has(id):
+			used.append(tr(Data.MENU_ITEMS[item_id]["name"]))
+	if not used.is_empty():
+		_roll_note(card, tr("ui.s_for") % ", ".join(used))
 	var body := card.get_child(0)
 	var spoil := Game.spoil_rate(id)
 	if spoil > 0.0:
@@ -2501,10 +2532,30 @@ func _dish_roll_card(index: int) -> PanelContainer:
 	_roll_open(card, index, "select_" + id, caption, _select_dish.bind(id))
 	return card
 
-func _model_roll_card(kind: String, model: String, title: String, value: String) -> PanelContainer:
+## `art` = [kind, id] of the card's painted picture (Icons.painted); the model is the fallback.
+func _model_roll_card(kind: String, model: String, title: String, value: String, art: Array = []) -> PanelContainer:
 	var card := _roll_card(kind, title, value, 62.0 if kind == "ingredient" else 94.0)
-	_roll_art_icon(card, Icons.model_icon(model, 160))
+	_roll_art_icon(card, Icons.card_icon(String(art[0]), String(art[1]), model, 160) if art.size() == 2 else Icons.model_icon(model, 160))
 	return card
+
+## One quiet line under a roll card's name saying what the thing is for. Left out when the
+## panel is short (notch plus guide): the picture and the name need the height more.
+func _roll_note(card: PanelContainer, text: String) -> void:
+	if _tight or text == "":
+		return
+	var note := _label(text, "Muted")
+	note.add_theme_font_size_override("font_size", 16)
+	note.autowrap_mode = TextServer.AUTOWRAP_OFF
+	note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	(card.get_child(0) as VBoxContainer).add_child(note)
+
+## The first sentence of a longer description (a card has one line).
+func _first_sentence(text: String) -> String:
+	for stop in [": ", ". ", "؛ ", "، "]:
+		var at := text.find(stop)
+		if at > 12:
+			return text.substr(0, at)
+	return text
 
 func _roll_art_icon(card: PanelContainer, texture: Texture2D) -> void:
 	_fill_art(card.get_child(0).get_child(0), texture)
@@ -2557,6 +2608,9 @@ func _menu_detail(id: String) -> void:
 	info.add_child(_label(tr(def["name"]), "Heading"))
 	if not m["unlocked"]:
 		info.add_child(_label(tr(def["desc"]), "Muted"))
+		var worth := _label(tr("ui.m_locked_info") % [Loc.money(float(def["base_price"])), Loc.money(Game.unit_cost(id))], "Small")
+		worth.add_theme_color_override("font_color", UiTheme.GOOD)
+		info.add_child(worth)
 		if not Game.item_available(id):
 			intro.add_child(_locked_button(tr("ui.locked_by") % tr(Data.STATIONS[Game.required_station(def)]["name"])))
 		else:
@@ -2605,6 +2659,7 @@ func _menu_detail(id: String) -> void:
 		var upgrade := _menu_sheet()
 		upgrade.add_child(_label(tr("ui.m_make_special"), "Heading"))
 		var nxt: Dictionary = enh[level]
+		upgrade.add_child(_label(tr("ui.m_special_effect") % roundi(float(nxt.get("quality", 0.0)) * 100.0), "Muted"))
 		upgrade.add_child(_menu_target(_buy_button("%s  ·  %s" % [tr(nxt["name"]), Loc.money(float(nxt["cost"]))], float(nxt["cost"]), Game.enhance_item.bind(id)), "enhance"))
 	else:
 		intro.add_child(_label(tr("ui.m_full"), "Money"))
@@ -2711,7 +2766,8 @@ func _build_roll_card(index: int) -> PanelContainer:
 			def = Data.STATIONS[id]
 			value = tr("ui.b_level") % [Game.station_level(id), Game.station_cap(id)]
 	var title := tr(def["name"])
-	var card := _model_roll_card("equipment", def["icon"], title, value)
+	var card := _model_roll_card("equipment", def["icon"], title, value, ["stage", String(def["id"])] if id in ["stage", "next_stage"] else ["station", id])
+	_roll_note(card, _first_sentence(tr(def["desc"])))
 	_roll_open(card, index, "inspect_" + id, title, _open_prep_detail.bind(id))
 	return card
 
@@ -2720,7 +2776,7 @@ func _build_stage_detail() -> void:
 	var nxt := Game.next_stage_def()
 	var ctx := Game.sim_context()
 	var est := Economy.throughput_estimate(ctx)
-	var v := _item_card(Icons.model_icon(sd["icon"]), tr(sd["name"]), tr(sd["desc"]), 76, "equipment")
+	var v := _item_card(Icons.card_icon("stage", String(sd["id"]), sd["icon"]), tr(sd["name"]), tr(sd["desc"]), 76, "equipment")
 	panel_grid.columns = 1
 	panel_grid = null
 	var chips := HFlowContainer.new()
@@ -2756,7 +2812,7 @@ func _station_card(id: String, est: Dictionary) -> void:
 	var def: Dictionary = Data.STATIONS[id]
 	var lvl := Game.station_level(id)
 	var cap := Game.station_cap(id)
-	var v := _item_card(Icons.model_icon(def["icon"]), tr(def["name"]), tr(def["desc"]), 76, "equipment")
+	var v := _item_card(Icons.card_icon("station", id, def["icon"]), tr(def["name"]), tr(def["desc"]), 76, "equipment")
 	panel_grid.columns = 1
 	v.add_theme_constant_override("separation", 4)
 	var row := HBoxContainer.new()
@@ -2835,6 +2891,18 @@ func _fill_goals() -> void:
 		panel_body.add_child(flow)
 		for id in Game.goals_claimed:
 			flow.add_child(_chip("\u221a " + tr("goal." + String(id)), null, true))
+	_section(tr("story.title"))
+	if Game.story.is_empty():
+		_hint(tr("story.empty"))
+	else:
+		var pages := HFlowContainer.new()
+		pages.add_theme_constant_override("h_separation", 8)
+		pages.add_theme_constant_override("v_separation", 6)
+		panel_body.add_child(pages)
+		for id in Game.story:
+			var page := _button(tr("story.%s.title" % String(id)), "Ghost", Vector2(0, 54))
+			page.pressed.connect(show_story.bind(String(id)))
+			pages.add_child(page)
 	_section(tr("ui.x_title"))
 	var card := _card()
 	panel_body.add_child(card)
@@ -2854,6 +2922,138 @@ func _on_goal_claimed(g: Dictionary) -> void:
 	Sfx.stinger("goal_claimed")
 	show_dialog(tr(Data.MENTOR), [tr(String(g.get("say", "")))], tr("ui.g_ok"))
 
+# ================================================================= online save
+
+## "Sign in to save online" / "Saved online: Name" on the title and in Settings.
+func _refresh_cloud() -> void:
+	var cloud: Node = main.cloud if main else null
+	for b in [_cloud_title, _cloud_settings]:
+		if not is_instance_valid(b):
+			continue
+		b.visible = cloud != null and cloud.available
+		if not b.visible:
+			continue
+		b.disabled = cloud.status == "signing_in"
+		b.text = (tr("cloud.signed_in") % cloud.player) if cloud.signed_in() else tr("cloud.sign_in")
+
+func _cloud_pressed() -> void:
+	var cloud: Node = main.cloud
+	Sfx.play("switch")
+	if not cloud.signed_in():
+		cloud.sign_in()
+		return
+	# signing out is a choice, never a stray tap
+	close_graphics()
+	show_dialog(tr("cloud.title"), [tr("cloud.signed_in") % cloud.player, tr("cloud.out_note")], tr("cloud.stay"),
+		Callable(), tr("cloud.sign_out"), func(): cloud.sign_out())
+
+func _on_cloud_adopted() -> void:
+	_toast(tr("cloud.loaded"), "good")
+	if main.phase == main.Phase.TITLE:
+		show_title()
+
+## Two different saves: one online, one on this device. The player picks; nothing is merged.
+func _on_cloud_conflict(choice: Dictionary) -> void:
+	var cloud: Node = main.cloud
+	var theirs: Dictionary = choice["cloud"]
+	var ours: Dictionary = choice["local"]
+	if main.phase == main.Phase.DAY:
+		# never over a running day: asked at the next planning screen, nothing is sent until then
+		_cloud_choice = choice
+		return
+	_cloud_choice = {}
+	close_graphics()
+	show_dialog(tr("cloud.choose"), [
+			tr("cloud.choose.cloud") % [int(theirs["day"]), Loc.money(roundf(float(theirs["money"])))],
+			tr("cloud.choose.local") % [int(ours["day"]), Loc.money(roundf(float(ours["money"])))],
+			tr("cloud.choose.note")],
+		tr("cloud.use_cloud"), func():
+			if cloud.use_cloud() and main.phase != main.Phase.TITLE:
+				main.continue_game(),
+		tr("cloud.use_local"), func(): cloud.push_local())
+
+## What a new morning brings before planning starts: the closed stand, else the next page of
+## Maryam's story, else her warning about a till below zero. Direct-jump dev runs (`--phase`)
+## skip the story page unless `--story` asks for it, so screenshots and tests open on the menus.
+func morning_events() -> void:
+	if Game.over != "":
+		show_game_over()
+		return
+	if not _cloud_choice.is_empty():
+		_on_cloud_conflict(_cloud_choice)
+		return
+	var page := Game.story_due()
+	if page != "" and (not DevTools.has("phase") or DevTools.has("story")):
+		show_story(page, func(): Game.tell_story(page))
+	elif page != "":
+		Game.tell_story(page)
+	if Game.money < 0.0:
+		_toast(Advisor.debt_text(), "warn")
+
+## One page of Maryam's notebook, in her own words, with her beside it. `then` runs when the
+## page is turned (the morning's new page is recorded then; a reread passes nothing).
+func show_story(id: String, then: Callable = Callable()) -> void:
+	_detach_coach_card()
+	for c in report_body.get_children():
+		c.queue_free()
+	var number := 1
+	for i in range(Data.STORY.size()):
+		if String(Data.STORY[i]["id"]) == id:
+			number = i + 1
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	report_body.add_child(row)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", UiTheme.flat(UiTheme.PALM_DARK, 16, UiTheme.GOLD_LIGHT, 2))
+	frame.custom_minimum_size = Vector2(150, 196)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(frame)
+	var portrait: TextureRect = preload("res://scripts/ui/character_portrait.gd").new()
+	portrait.max_edge = 384
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(portrait)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", 4)
+	row.add_child(words)
+	var kicker := _label("%s  ·  %s" % [tr("story.title"), tr("story.page") % [number, Data.STORY.size()]], "Small")
+	kicker.add_theme_color_override("font_color", UiTheme.GOLD_DARK)
+	words.add_child(kicker)
+	var title := _label(tr("story.%s.title" % id), "Heading")
+	title.add_theme_font_size_override("font_size", 30)
+	words.add_child(title)
+	var text := _label(tr("story.%s.text" % id), "")
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.add_theme_constant_override("line_spacing", -4)
+	words.add_child(text)
+	var foot := HBoxContainer.new()
+	foot.add_child(_spacer())
+	var ok := _menu_target(_button(tr("story.ok"), "Primary", Vector2(220, 60)), "dialog_ok")
+	ok.pressed.connect(func():
+		Sfx.play("confirm")
+		# the portrait's viewport goes with the page, not at the next dialog
+		frame.queue_free()
+		report_dim.visible = false
+		if then.is_valid():
+			then.call())
+	foot.add_child(ok)
+	report_body.add_child(foot)
+	_apply_safe_area()
+	report_panel.custom_minimum_size = Vector2(minf(860.0, report_panel.custom_minimum_size.x), 0.0)
+	Sfx.play("open")
+	_show_report_overlay()
+
+## The stand has closed for good (Game.over): what happened, what was built, and one way on.
+func show_game_over() -> void:
+	var st: Dictionary = Game.stats
+	var lines := [tr("over.debt") % Data.DEBT_DAYS if Game.over == "debt" else tr("over.empty"),
+		tr("over.stats") % [int(st["days_played"]), Game.total_served, Game.fame_name(Game.fame_level())]]
+	if float(st["best_day_profit"]) > 0.0:
+		lines.append(tr("over.best") % Loc.money(roundf(float(st["best_day_profit"]))))
+	lines.append("%s: %s" % [tr(Data.MENTOR), tr("over.say")])
+	Sfx.play("error")
+	show_dialog(tr("over.title"), lines, tr("over.again"), func(): main.restart_after_close())
+
 func _fill_promote() -> void:
 	if _prep_detail.is_empty():
 		_configure_prep_roll(Data.MARKETING.keys(), _promo_roll_card)
@@ -2870,7 +3070,7 @@ func _fill_promote() -> void:
 	var id := _prep_detail
 	var def: Dictionary = Data.MARKETING[id]
 	var cost := Game.campaign_cost(id)
-	var v := _item_card(Icons.model_icon(_promo_icon(id)), tr(def["name"]), tr(def["desc"]), 88, "campaign:" + id)
+	var v := _item_card(Icons.card_icon("promo", id, _promo_icon(id)), tr(def["name"]), tr(def["desc"]), 88, "campaign:" + id)
 	panel_grid.columns = 1
 	# What it should bring here, before a dirham is spent.
 	var preview := Game.promo_preview(id)
@@ -2909,7 +3109,9 @@ func _promo_roll_card(index: int) -> PanelContainer:
 		value = tr("ui.a_active") % int(Game.marketing[id])
 	elif why != "":
 		value = ""
-	var card := _model_roll_card("campaign:" + id, _promo_icon(id), title, value)
+	var card := _model_roll_card("campaign:" + id, _promo_icon(id), title, value, ["promo", id])
+	if why == "":
+		_roll_note(card, _first_sentence(tr(def["desc"])))
 	if value == "" and why != "":
 		var lock := _label("\u25c6  " + why, "Muted")
 		lock.autowrap_mode = TextServer.AUTOWRAP_OFF

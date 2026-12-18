@@ -183,7 +183,7 @@ func _check_bot(bot: Dictionary) -> int:
 		var d := int(first.get(str(t), -1))
 		f += _line(d >= int(window[0]) and d <= int(window[1]),
 			"seed %d: %s on day %s (window %d-%d)" % [seed_id, data.stage_def(t)["id"], str(d) if d > 0 else "never", int(window[0]), int(window[1])])
-	f += _line(int(bot["loans"]) == 0, "seed %d: family loans %d (0 wanted)" % [seed_id, int(bot["loans"])])
+	f += _line(int(bot["loans"]) == 0, "seed %d: mornings in debt or a closed stand %d (0 wanted)" % [seed_id, int(bot["loans"])])
 	f += _line(float(bot["final_profit"]) > 0.0, "seed %d: last day's profit %.0f (> 0), money %.0f, %d levels" % [seed_id,
 		float(bot["final_profit"]), float(bot["final_money"]), int(bot["levels"])])
 	f += _line(int(bot["goals"]) >= GOALS_MIN, "seed %d: %d of %d goals claimed (>= %d), first on day %d" % [seed_id, int(bot["goals"]), data.GOALS.size(), GOALS_MIN, int(bot["first_goal_day"])])
@@ -322,7 +322,8 @@ func _part_bot(run_seed: int, days: int, out: String) -> void:
 	result["final_money"] = last["money"]
 	result["goals"] = game.goals_claimed.size()
 	result["goal_ids"] = game.goals_claimed
-	result["loans"] = game.bailouts
+	# nobody lends any more: a morning in debt or a closed stand is what a loan used to hide
+	result["loans"] = game.debt_mornings + (1 if game.over != "" else 0)
 	result["levels"] = game.levels_owned()
 	result["seconds"] = (Time.get_ticks_msec() - started) / 1000.0
 	result["prep_seconds"] = autoplayer.prep_usec / 1e6

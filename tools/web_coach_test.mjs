@@ -16,7 +16,7 @@ try{
   async function hit(id){await page.waitForFunction(()=>!window.godotPresentation?.curtain);await page.waitForFunction(id=>window.godotMenuTargets?.[id]&&!window.godotMenuTargets[id].disabled,id,{timeout:15000});const p=await page.evaluate(id=>window.godotMenuTargets[id],id);assert(p.x>0&&p.x<1&&p.y>0&&p.y<1,id+' on screen');await page.touchscreen.tap(p.x*width,p.y*height);await page.waitForTimeout(450)}
   async function at(topic,done=false){await page.waitForFunction(({topic,done})=>window.godotPresentation?.coach?.topic===topic&&window.godotPresentation.coach.done===done,{topic,done},{timeout:90000});const v=await view();assert(v.coach.fits,topic+' fits');await page.waitForTimeout(250);assert(!(await view()).coach.cut,topic+' shows its whole sentence');assert(!v.coach.text.startsWith('coach.'),topic+' localized');if(v.coach.visible&&!v.coach.embedded&&v.coach.topic!=='graduate'&&v.coach.topic!=='welcome'&&(await page.evaluate(()=>window.godotState.panel))){assert(v.coach.bottom<=v.menuTop+1,topic+' mentor cannot overlay the menu');}return v}
   try{
-   await boot();await waitPhase(page,'title');await hit('new_game');await waitPhase(page,'prep');await at('welcome');await page.waitForFunction(()=>!window.godotPresentation.curtain);
+   await boot();await waitPhase(page,'title');await hit('new_game');await waitPhase(page,'prep');await hit('dialog_ok');await at('welcome');await page.waitForFunction(()=>!window.godotPresentation.curtain);
    const initial=await save();assert(!(await view()).guide,'new game starts in the real street');
    await page.screenshot({path:`${out}/${lang}-1-welcome.png`});
    await hit('coach_next');await at('menu');await hit('tab_menu');await at('menu',true);
@@ -46,7 +46,7 @@ try{
    await hit('coach_next');await at('sale',true);let v=await view();assert(v.service.served>0&&v.service.purchases.every(p=>p.visible&&p.ordered),'mentor waits for real visible purchases');
    await hit('coach_next');await at('finish');await hit('speed_4');await page.evaluate(() => window.godotSkipDay());await waitPhase(page,'report',120000);await at('report');
    await page.waitForFunction(()=>window.godotPresentation?.coach?.embedded);await page.waitForFunction(()=>!window.godotPresentation?.curtain);await page.waitForTimeout(500);await page.screenshot({path:`${out}/${lang}-4-report.png`});
-   assert.equal((await save()).history.length,1);await hit('next_day');await waitPhase(page,'prep');await at('report',true);
+   assert.equal((await save()).history.length,1);await hit('next_day');await waitPhase(page,'prep');await hit('dialog_ok');/* Maryam's second story page */await at('report',true);
    await hit('coach_next');await at('upgrade');await hit('coach_next');await page.screenshot({path:`${out}/${lang}-5-upgrade.png`});
    const beforeUpgrade=await save();await hit('buy_station');await at('upgrade',true);assert((await save()).money<beforeUpgrade.money,'tutorial notices a real upgrade');
    await hit('coach_next');await at('campaign');await hit('coach_next');const noCampaign=await save();await hit('coach_defer');await at('campaign',true);assert.equal((await save()).money,noCampaign.money,'deferring a campaign never spends money');assert.deepEqual((await save()).marketing,{});

@@ -822,6 +822,15 @@ func render_service() -> void:
 			active_guests.remove_at(i)
 	_render_handoff()
 
+## Every drawn frame: place the walking bodies between their last two ticks.
+func render_between(alpha: float) -> void:
+	if plot:
+		for worker in plot.dining_staff:
+			worker.render_between(alpha)
+	for guest in active_guests:
+		if is_instance_valid(guest) and guest.state != Customer.State.DONE:
+			guest.render_between(alpha)
+
 ## Headless days are never drawn, so finished guests leave the list here.
 func prune_guests() -> void:
 	for i in range(active_guests.size() - 1, -1, -1):

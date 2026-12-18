@@ -1261,19 +1261,116 @@ func _test_save_load(game) -> void:
 	check(game.goal_index == 2 and game.goals_claimed.size() == 2, "goals restored")
 	game.delete_save()
 	check(not game.has_save(), "save deleted")
+	_test_closing(game)
+	_test_story(game)
+	game.new_game()
+	check(game.expected_customers() > 5, "expected customers estimate (%d)" % game.expected_customers())
+
+## Nobody refills an empty till: a stand with nothing to sell and nothing to buy it with
+## closes at once, and one that stays below zero closes after Data.DEBT_DAYS mornings.
+func _test_closing(game) -> void:
+	game.new_game()
+	game.prepare_day()
+	check(game.over == "" and game.debt_days == 0 and game.can_trade(), "a new stand trades")
 	game.new_game()
 	game.money = 5.0
 	game.prepare_day()
-	check(game.money == 5.0 + Data.BAILOUT_AMOUNT and game.bailouts == 1, "bailout when broke")
+	check(game.money == 5.0 and game.over == "empty", "an empty till with nothing to sell closes the stand; nobody lends (%s)" % game.over)
+	game.new_game()
+	game.money = 5.0
+	for ing in game.inventory:
+		game.inventory[ing] = 10
 	game.prepare_day()
-	check(game.bailouts == 1, "no bailout when solvent")
+	check(game.over == "" and game.can_trade(), "food in the store keeps a stand with an empty till open")
+	game.new_game()
+	game.money = 5.0
+	game.end_day({"served": 12, "revenue": 0.0, "cogs": 0.0, "satisfaction_sum": 8.0, "sold": {}})
 	game.money = 5.0
 	game.prepare_day()
-	check(game.bailouts == 1 and game.money == 5.0, "reopening prep on the same day lends nothing more")
+	check(game.goal_ready() and game.over == "", "a reward waiting to be claimed keeps the stand open")
+	game.new_game()
+	for ing in game.inventory:
+		game.inventory[ing] = 10
+	game.money = -50.0
+	game.prepare_day()
+	check(game.debt_days == 1 and game.over == "" and game.debt_days_left() == 1, "first morning below zero: a warning, one more day after today")
+	game.prepare_day()
+	check(game.debt_days == 1, "reopening prep on the same day is not another morning")
 	game.day += 1
 	game.prepare_day()
-	check(game.bailouts == 2, "the next day's prep can lend again")
-	check(game.expected_customers() > 5, "expected customers estimate (%d)" % game.expected_customers())
+	check(game.debt_days == 2 and game.over == "" and game.debt_days_left() == 0, "second morning below zero: today is the last day")
+	check(Advisor._debt_insights().size() == 1 and not String(Advisor.debt_text()).begins_with("debt."), "Maryam's warning leads the advice")
+	game.day += 1
+	game.prepare_day()
+	check(game.debt_days == Data.DEBT_DAYS and game.over == "debt" and game.debt_mornings == 3, "third morning below zero closes the stand")
+	game.save()
+	game.over = ""
+	game.debt_days = 0
+	check(game.load_game() and game.over == "debt" and game.debt_days == Data.DEBT_DAYS, "a closed stand stays closed after a reload")
+	game.new_game()
+	check(game.over == "" and game.debt_days == 0 and game.debt_mornings == 0, "a new game starts clean")
+	for ing in game.inventory:
+		game.inventory[ing] = 10
+	game.money = -50.0
+	game.prepare_day()
+	game.day += 1
+	game.money = 40.0
+	game.prepare_day()
+	check(game.debt_days == 0 and game.over == "", "back above zero: the count starts over")
+	# a purchase may not leave the stand with nothing to sell and nothing to buy it with
+	game.new_game()
+	game.money = Game.station_cost("counter") + 3.0
+	check(game.would_strand(game.station_cost("counter")) and not game.buy_station_level("counter") and game.station_level("counter") == 0,
+		"the last dirhams are not spent on an upgrade when the store is empty")
+	game.money = game.station_cost("counter") + 300.0
+	check(not game.would_strand(game.station_cost("counter")) and game.buy_station_level("counter"), "with supplies money left the upgrade goes through")
+	game.new_game()
+	game.money = 2.0
+	check(game.close_if_stranded() and game.over == "empty", "a stand that cannot open at all closes during planning")
+	game.new_game()
+	check(not game.close_if_stranded() and game.over == "", "a stand with money to stock stays open")
+	# the online copy: another device's save is stored as it is and read back through load_game
+	game.new_game()
+	game.money = 4321.0
+	game.day = 9
+	game.save()
+	var text: String = game.save_text()
+	var stamp: Dictionary = game.save_stamp()
+	check(text != "" and int(stamp["day"]) == 9 and float(stamp["money"]) == 4321.0 and float(stamp["saved_at"]) > 0.0, "a save has its text and stamp")
+	game.new_game()
+	game.save()
+	check(not game.adopt_save("not a save") and not game.adopt_save("{}") and int(game.save_stamp()["day"]) == 1, "a text that is not a save is refused")
+	check(game.adopt_save(text) and int(game.save_stamp()["day"]) == 9 and game.load_game() and game.money == 4321.0 and game.day == 9,
+		"another device's save is adopted and loads")
+	for key in ["cloud.title", "cloud.sign_in", "cloud.signed_in", "cloud.sign_out", "cloud.choose", "cloud.choose.cloud", "cloud.choose.local", "cloud.use_cloud", "cloud.use_local", "cloud.loaded", "ui.keep_spare"]:
+		check(tr(key) != key, "string %s exists" % key)
+	for key in ["over.title", "over.debt", "over.empty", "over.stats", "over.best", "over.say", "over.again", "debt.warn", "debt.last", "mentor.maryam"]:
+		check(tr(key) != key, "string %s exists" % key)
+	check(tr(Data.MENTOR) == tr("mentor.maryam"), "Maryam is the voice of the game")
+
+## Maryam's story: one page a morning, each when its moment has come, kept in the save.
+func _test_story(game) -> void:
+	game.new_game()
+	check(game.story.is_empty() and game.story_due() == "cart", "a new stand opens on the first page")
+	game.tell_story("cart")
+	check(game.story == ["cart"] and game.story_due() == "", "the next page waits for its moment")
+	game.stats["days_played"] = 1
+	check(game.story_due() == "first_guests", "the first traded day brings the second page")
+	game.tell_story("first_guests")
+	game.rig["stage"] = "stall"
+	check(game.best_stage_tier() == 1 and game.story_due() == "stall", "a new stand brings its page")
+	game.tell_story("stall")
+	game.save()
+	game.story = []
+	check(game.load_game() and game.story == ["cart", "first_guests", "stall"], "the pages told are saved")
+	var ids := {}
+	for page in Data.STORY:
+		var id := String(page["id"])
+		check(not ids.has(id), "story page %s is listed once" % id)
+		ids[id] = true
+		check(tr("story.%s.title" % id) != "story.%s.title" % id and tr("story.%s.text" % id) != "story.%s.text" % id, "story page %s has its title and text" % id)
+		check(String(page["when"]["type"]) in ["start", "days", "fame", "stage", "rented", "wages"], "story page %s has a known moment" % id)
+	game.new_game()
 
 func _test_pricing(game) -> void:
 	var fahidi: Dictionary = Data.LOCATIONS["fahidi"]
@@ -2194,7 +2291,8 @@ func _test_fame_levels(game) -> void:
 	game.new_game()
 	game.save()
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(game.save_path))
-	check(int(raw["version"]) == 6 and int(raw["fame_best"]) == 0 and raw["plots"]["fahidi"].has("fame_best"), "a version-6 save stores the fame levels")
+	check(int(raw["version"]) == Game.SAVE_VERSION and int(raw["fame_best"]) == 0 and raw["plots"]["fahidi"].has("fame_best"), "a save stores the fame levels")
+	check(int(raw["version"]) == 7 and raw.has("story") and raw.has("over") and raw.has("debt_days") and not raw.has("bailouts"), "a version-7 save stores the story and the till's state, and no loans")
 	raw["version"] = 5
 	raw.erase("fame_best")
 	raw["popularity"] = 0.62

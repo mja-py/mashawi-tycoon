@@ -3,9 +3,11 @@ extends Node
 ## translation keys (see assets/i18n/strings.csv); money is in AED.
 
 const START_MONEY := 1500.0
-const BAILOUT_BELOW := 200.0
-const BAILOUT_AMOUNT := 600.0
-const BAILOUT_MAX := 6
+## Nobody refills an empty till. CASH_FLOOR is the cushion the advisor and the bot keep for
+## tomorrow's stock; DEBT_DAYS is how many mornings in a row the till may open below zero
+## (rent and wages left unpaid) before the stand closes for good.
+const CASH_FLOOR := 200.0
+const DEBT_DAYS := 3
 const START_POPULARITY := 0.22
 ## How a guest leaves, by the satisfaction of their purchase (Economy.mood): "great" (a green
 ## face) from MOOD_GREAT, "ok" (amber) from MOOD_OK, else "bad". At an un-upgraded cart with
@@ -450,7 +452,28 @@ const LEGACY_MARKETING := {
 ## Thresholds follow the played day: a cart serves 10-25 buyers, a restaurant 25-45 buyers
 ## carrying 200-420 portions ("plates"), a kiosk terrace seats 5-12 diners a day.
 ## "fame" n = a level index of FAME_LEVELS (the ids stars15/25/45 are kept: saves hold them).
-const MENTOR := "mentor.saeed"
+## Maryam is the cook and the voice of the game: she teaches, thanks, warns and tells her
+## own story in the first person. Uncle Saeed (the cart's first owner) lives in her story.
+const MENTOR := "mentor.maryam"
+## Maryam's story, one page at a time as the stand grows (strings story.<id>.title / .text).
+## A page is told on the first morning its `when` holds, in this order, one a morning:
+## start | days n (days traded) | fame n (fame level) | stage n (best stand built) |
+## rented (traded a day where rent is charged) | wages (a crew is paid).
+const STORY := [
+	{"id": "cart", "when": {"type": "start"}},
+	{"id": "first_guests", "when": {"type": "days", "n": 1}},
+	{"id": "known", "when": {"type": "fame", "n": 1}},
+	{"id": "stall", "when": {"type": "stage", "n": 1}},
+	{"id": "first_rent", "when": {"type": "rented"}},
+	{"id": "favourite", "when": {"type": "fame", "n": 2}},
+	{"id": "truck", "when": {"type": "stage", "n": 2}},
+	{"id": "crew", "when": {"type": "wages"}},
+	{"id": "talk", "when": {"type": "fame", "n": 3}},
+	{"id": "kiosk", "when": {"type": "stage", "n": 3}},
+	{"id": "restaurant", "when": {"type": "stage", "n": 4}},
+	{"id": "legend", "when": {"type": "fame", "n": 4}},
+	{"id": "flagship", "when": {"type": "stage", "n": 5}},
+]
 const GOALS := [
 	{"id": "first_30", "req": {"type": "day_served", "n": 8}, "reward": {"money": 250.0}, "say": "goal.first_30.say"},
 	{"id": "counter1", "req": {"type": "station_level", "station": "counter", "n": 1}, "reward": {"money": 300.0}, "say": "goal.counter1.say"},

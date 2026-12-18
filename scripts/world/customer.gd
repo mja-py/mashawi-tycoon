@@ -43,6 +43,8 @@ var _bubble_tween: Tween
 var eating_left := 0.0
 var purchase_shown := false
 var order_shown := false
+## Where the current tick started (render_between draws between it and `position`).
+var _step_from := Vector3.ZERO
 var beat_left := 0.0
 var _yaw := 0.0
 var _after_beat: Callable
@@ -243,7 +245,21 @@ func render_service() -> void:
 	if is_instance_valid(_bag):
 		_bag.global_position = ModelLib.hand_position(model) + Vector3.DOWN * 0.062
 
+## Draw the body between the last two ticks. The day moves in fixed 60 Hz steps; a frame
+## that holds two steps followed by one that holds three made walkers stutter. `alpha` is how
+## far the frame stands into the next step. Presentation only: `position` is untouched.
+func render_between(alpha: float) -> void:
+	if model == null:
+		return
+	var back := (_step_from - position) * (1.0 - alpha)
+	# a seat change or a spawn is a jump, not a walk: never glide across it
+	if back.length_squared() > 0.04:
+		back = Vector3.ZERO
+	model.position.x = back.x
+	model.position.z = back.z
+
 func step(delta: float) -> void:
+	_step_from = position
 	eating_left = move_toward(eating_left, 0.0, delta)
 	if model:
 		ModelLib.step_pose(model, delta)

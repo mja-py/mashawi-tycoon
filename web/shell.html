@@ -41,7 +41,7 @@
 		.load-controls { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: max(36px, env(safe-area-inset-left));
 			width: clamp(210px, 28vw, 300px); display: flex; flex-direction: column; gap: 10px; color: #fff4de; }
 		.load-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; text-shadow: 0 1px 4px #30251b; }
-		#status-notice { white-space: pre-line; overflow-wrap: anywhere; }
+		#status-notice { white-space: pre-line; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
 		#status-pct { direction: ltr; font-variant-numeric: tabular-nums; }
 		.bar { height: 4px; background: #fff4de60; overflow: hidden; border-radius: 2px; direction: ltr; }
 		.bar > div { height: 100%; width: 0%; background: #f6d69c; transition: width .25s ease-out; }
@@ -51,6 +51,16 @@
 		.btn:hover { background: #305e50; } .btn:active { background: #193e35; }
 		.spin { display: none; align-self: center; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff4de60; border-top-color: #fff4de; animation: spin .9s linear infinite; }
 		@keyframes spin { to { transform: rotate(360deg); } }
+		/* After the Play tap the engine keeps the page's own thread busy for a few seconds (longer on a phone). What moves
+		   here is transform and opacity only: the browser runs those on its compositor, so the screen stays alive. */
+		#status.starting .load-controls { width: clamp(240px, 34vw, 340px); }
+		#status.starting .load-meta { font-size: 16px; font-weight: 700; line-height: 1.35; text-align: start; }
+		#status.starting #status-notice { animation: breathe 1.1s ease-in-out infinite alternate; }
+		#status.starting .bar { height: 6px; border-radius: 3px; }
+		#status.starting .bar > div { width: 40% !important; transition: none; border-radius: 3px; animation: slide 1.15s ease-in-out infinite alternate; }
+		#status.starting .spin { display: block; width: 30px; height: 30px; border-width: 3px; align-self: flex-start; }
+		@keyframes slide { from { transform: translateX(0); } to { transform: translateX(150%); } }
+		@keyframes breathe { from { opacity: .62; } to { opacity: 1; } }
 		#install-slot { position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); width: min(52%, 460px); max-height: calc(100% - 44px); overflow-y: auto; }
 		#install-slot:empty { display: none; }
 		@media (max-height: 500px) and (orientation: landscape) {
@@ -163,6 +173,9 @@
 		return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map(function (v) { return (parseFloat(v) || 0) * d; }).join(',');
 	};
 	</script>
+	<!-- optional online saves behind Google sign-in (off while cloud-config.js is null) -->
+	<script src="cloud-config.js"></script>
+	<script src="cloud.js"></script>
 	<script src="$GODOT_URL"></script>
 	<script>
 	const GODOT_CONFIG = $GODOT_CONFIG;
@@ -222,7 +235,7 @@
 			clearTimeout(bootHint);
 			rlog('FAIL ' + ((err instanceof Error) ? (err.message + ' ' + err.stack) : String(err)));
 			console.error(err);
-			statusOverlay.classList.remove('ready');
+			statusOverlay.classList.remove('ready', 'starting');
 			spin.style.display = 'none';
 			notice.textContent = 'تعذّر تشغيل اللعبة / Cannot run the game: ' + ((err instanceof Error) ? err.message : String(err));
 			play.style.display = 'none';
@@ -363,19 +376,23 @@
 			if (started) { return; }
 			started = true;
 			statusOverlay.classList.remove('ready');
+			statusOverlay.classList.add('starting');
 			rlog('play tapped');
 			play.style.display = 'none';
 			placeGuide();
-			notice.textContent = 'جارٍ التشغيل... / Starting...';
+			notice.textContent = 'مريم تشعل الفحم…\nLighting the coals…';   // two lines: mixed on one line, the two scripts wrap into each other
 			pct.textContent = '';
-			spin.style.display = 'block';
 			bootHint = setTimeout(function () {
 				notice.textContent = 'لحظة إضافية... / Still opening the shop…';
 				retry.style.display = 'inline-block';
 			}, 15000);
 			// The tap is a user gesture: go full screen where the browser allows it (desktop, Android).
 			requestFullscreen().then(lockLandscape);
-			loaded.then(function () {
+			// Let the browser draw the "starting" state before the engine takes the thread: started in the same task,
+			// the engine froze the screen on the pressed Play button for the whole boot (about 5 s on a phone). A
+			// timer, not an animation frame: iOS keeps the tap's permission for sound across a short timer.
+			void statusOverlay.offsetWidth;
+			new Promise(function (go) { setTimeout(go, 160); }).then(function () { return loaded; }).then(function () {
 				// ?dev=--fps%20--dbg_input forwards dev flags to the game (see scripts/core/dev_tools.gd).
 				const args = ['--main-pack', pack];
 				const query = new URLSearchParams(location.search);

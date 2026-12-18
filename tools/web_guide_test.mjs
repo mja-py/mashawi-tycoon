@@ -35,12 +35,18 @@ try {
       await hit('dialog_ok');
       await hit('new_game');
       await waitPhase(page,'prep');
+      await page.waitForFunction(()=>!window.godotPresentation?.curtain);
+      await page.waitForTimeout(400);
+      await hit('dialog_ok'); // Maryam's first story page
       await page.waitForFunction(()=>window.godotPresentation?.coach?.topic==='welcome');
       await hit('coach_close');await hit('graphics_hud');await hit('guide_settings');
       await page.waitForFunction(()=>window.godotPresentation?.guide?.step===0);
       await page.waitForTimeout(700);
       const before = await page.evaluate(()=>JSON.parse(localStorage.getItem('mashawi_save')));
       for(let i=0;i<8;i++) {
+        // the page has turned and laid out: the scroll range of the previous chapter is gone
+        await page.waitForFunction(i=>window.godotPresentation?.guide?.step===i,i);
+        await page.waitForTimeout(450);
         const g = await guide();
         assert.equal(g.step,i);
         assert(g.fits,`${lang} chapter ${i} fits safe viewport`);
