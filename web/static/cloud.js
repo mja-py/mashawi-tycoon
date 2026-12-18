@@ -1,7 +1,8 @@
 // Online backup behind Google sign-in. The game always saves on the device first and plays without a
 // connection; this only keeps a copy. window.godotCloud is the whole surface the game uses
 // (scripts/core/cloud_save.gd). The provider behind it is chosen by cloud-config.js:
-//   { provider: 'site', api: '/api/' }   the studio site's own functions (cybergyr.com): sign-in is a trip to
+//   { provider: 'site', api: '/api/', privacy: '/privacy/' }
+//                                        the studio site's own functions (cybergyr.com): sign-in is a trip to
 //                                        Google and back, the session is an HttpOnly cookie, this page holds no token
 //   { apiKey: ..., projectId: ... }      Firebase (Auth + Firestore), loaded from Google's CDN
 //   null                                 off: no button, nothing loaded
@@ -221,7 +222,16 @@
 			});
 		});
 		cancel.addEventListener('click', closeCard);
-		box.appendChild(title); box.appendChild(text); box.appendChild(go); box.appendChild(cancel); box.appendChild(note);
+		box.appendChild(title); box.appendChild(text); box.appendChild(go); box.appendChild(cancel);
+		// what is kept, and how to delete it: the site's own page, opened beside the game
+		if (cfg && typeof cfg.privacy === 'string' && /^\/[a-z0-9/_-]*$/.test(cfg.privacy)) {
+			var more = document.createElement('a');
+			more.id = 'cloud-privacy'; more.href = cfg.privacy; more.target = '_blank'; more.rel = 'noopener';
+			more.style.cssText = 'display:inline-block;min-height:44px;line-height:44px;padding:0 10px;font-size:14px;color:#2f6b55;';
+			more.textContent = ar ? 'ما الذي نحتفظ به؟' : 'What do we keep?';
+			box.appendChild(more);
+		}
+		box.appendChild(note);
 		card.appendChild(box);
 		document.body.appendChild(card);
 	}
