@@ -154,6 +154,98 @@ for (const side of ['Left', 'Right']) {
 }
 const hipScale = T.t.Hips[1] / S.t.Hips[1];
 
+// ---------------------------------------------------------------------------------------------------
+// Fingers. Meshy's 24-joint skeleton stops at the wrist, so each hand was one stiff paddle with the
+// fingers splayed as modelled. Every hand gets three more joints, read from its own shape: the four
+// fingers as one chain bending at the knuckles (Fingers1) and half way along (Fingers2), and the thumb.
+// The finger vertices take their weight from the hand's along a soft ramp, so a bend reads as a curl,
+// not a hinge. Standing they rest gently curled; when an arm reaches out the hand opens.
+const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+const apply = (m, p) => [0, 1, 2].map(r => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
+const turnBy = (m, v) => norm([0, 1, 2].map(r => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2]));
+function invert(m) {   // a rigid transform with uniform scale, column-major
+  const s2 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2], o = new Array(16).fill(0);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[c * 4 + r] = m[r * 4 + c] / s2;
+  for (let r = 0; r < 3; r++) o[12 + r] = -(o[r] * m[12] + o[4 + r] * m[13] + o[8 + r] * m[14]);
+  o[15] = 1; return o;
+}
+const CURL = {   // degrees: [standing at ease, hand held out open]
+  Fingers1: [24, 5], Fingers2: [30, 7], Thumb: [16, 4] };
+const skinT = dst.getRoot().listSkins()[0];
+const prim0 = dst.getRoot().listMeshes()[0].listPrimitives()[0];
+const POS = prim0.getAttribute('POSITION'), JNT = prim0.getAttribute('JOINTS_0'), WGT = prim0.getAttribute('WEIGHTS_0');
+const ibmT = skinT.getInverseBindMatrices();
+const fingers = {};   // side -> { nodes, axis (hand-local), report }
+const extraIbm = [];
+for (const side of ['Left', 'Right']) {
+  const n = side + 'Hand', id = T.names.indexOf(n), ibm = ibmT.getElement(id, []);
+  const wrist = apply(invert(ibm), [0, 0, 0]);
+  const ht = hand(dst, T, side), f = ht.fingers, palm = ht.palm[2] < 0 ? mul(ht.palm, -1) : ht.palm, across = cross(palm, f);
+  // the hand's own vertices in its frame: along the fingers, across the palm, out of the palm
+  const own = [];
+  for (let i = 0; i < POS.getCount(); i++) {
+    const j = JNT.getElement(i, []), w = WGT.getElement(i, []);
+    let h = 0; for (let k = 0; k < 4; k++) if (j[k] === id) h += w[k];
+    if (h <= 0) continue;
+    const d = sub(POS.getElement(i, []), wrist);
+    own.push({ i, h, x: dot(d, f), y: dot(d, across) });
+  }
+  const tip = Math.max(...own.map(v => v.x));
+  const knuckle = 0.54 * tip, mid = knuckle + 0.45 * (tip - knuckle);
+  // the thumb is the side that sticks out beside the palm
+  const band = own.filter(v => v.h > 0.6 && v.x > 0.35 * tip && v.x < 0.72 * tip);
+  const thumbSide = Math.max(...band.map(v => v.y)) > -Math.min(...band.map(v => v.y)) ? 1 : -1;
+  const edge = Math.max(...own.filter(v => v.h > 0.6 && v.x > 0.22 * tip && v.x < 0.34 * tip).map(v => thumbSide * v.y));
+  const thumbBase = add(wrist, add(mul(f, 0.36 * tip), mul(across, thumbSide * edge)));
+  // joints: positions in the hand joint's own space, rest rotation none (so they share its axes)
+  const local = p => apply(ibm, p);
+  const k1 = local(add(wrist, mul(f, knuckle))), k2 = local(add(wrist, mul(f, mid))), th = local(thumbBase);
+  const node = (name, parent, t) => { const x = dst.createNode(side + name).setTranslation(t); parent.addChild(x); skinT.addJoint(x); return x; };
+  const f1 = node('Fingers1', T.node[n], k1), f2 = node('Fingers2', f1, sub(k2, k1)), thumb = node('Thumb', T.node[n], th);
+  const shift = t => { const m = ibm.slice(); for (let r = 0; r < 3; r++) m[12 + r] -= t[r]; return m; };   // T(-t) x the hand's
+  extraIbm.push(shift(k1), shift(k2), shift(th));
+  // the bend axes, in the hand's own space: fingers fold toward the palm; the thumb toward the palm and
+  // across it, about its own direction
+  const tdir = norm(add(f, mul(across, thumbSide * 0.7)));
+  const axis = { Fingers1: turnBy(ibm, cross(f, palm)), Fingers2: turnBy(ibm, cross(f, palm)), Thumb: turnBy(ibm, norm(add(cross(tdir, palm), mul(f, -thumbSide * 0.35)))) };
+  // weights: the hand's share of each vertex passes to the finger joints along soft ramps
+  const ids = { F1: T.names.length + extraIbm.length - 3, F2: T.names.length + extraIbm.length - 2, TH: T.names.length + extraIbm.length - 1 };
+  let moved = 0;
+  for (const v of own) {
+    const tm = smooth(0, 0.008, thumbSide * v.y - edge) * smooth(0.30 * tip, 0.40 * tip, v.x) * (1 - smooth(0.80 * tip, 0.86 * tip, v.x));
+    const r1 = smooth(knuckle - 0.012, knuckle + 0.008, v.x) * (1 - tm), r2 = smooth(mid - 0.008, mid + 0.008, v.x);
+    if (tm + r1 < 1e-3) continue;
+    const j = JNT.getElement(v.i, []), w = WGT.getElement(v.i, []);
+    const inf = new Map();
+    for (let k = 0; k < 4; k++) if (w[k] > 0) inf.set(j[k], (inf.get(j[k]) || 0) + w[k]);
+    inf.set(id, v.h * (1 - r1 - tm));
+    inf.set(ids.F1, v.h * r1 * (1 - r2)); inf.set(ids.F2, v.h * r1 * r2); inf.set(ids.TH, v.h * tm);
+    const top = [...inf.entries()].filter(e => e[1] > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const sum = top.reduce((s2, e) => s2 + e[1], 0);
+    const jj = [0, 0, 0, 0], ww = [0, 0, 0, 0];
+    top.forEach((e, k) => { jj[k] = e[0]; ww[k] = e[1] / sum; });
+    JNT.setElement(v.i, jj); WGT.setElement(v.i, ww); moved++;
+  }
+  fingers[side] = { nodes: { Fingers1: f1, Fingers2: f2, Thumb: thumb }, axis };
+  handNote.push(`${side} fingers: ${moved} vertices, knuckles ${(knuckle * 100).toFixed(1)} cm and ${(mid * 100).toFixed(1)} cm from the wrist, tips ${(tip * 100).toFixed(1)} cm, thumb on the ${thumbSide > 0 ? '+' : '-'} side`);
+}
+{ // the skin's inverse bind matrices, with the six new joints at the end
+  const all = new Float32Array((T.names.length + extraIbm.length) * 16);
+  all.set(ibmT.getArray().slice(0, T.names.length * 16));
+  extraIbm.forEach((m, k) => all.set(m, (T.names.length + k) * 16));
+  ibmT.setArray(all);
+  if (JNT.getArray() instanceof Uint8Array) assert(T.names.length + extraIbm.length < 256);
+}
+// how far an arm reaches out, from the source's pose: the forearm's turn away from standing at ease
+const easeDir = {};
+for (const side of ['Left', 'Right']) easeDir[side] = norm(rotate(idleWorld[side + 'ForeArm'], S.t[side + 'Hand']));
+const reach = (ws, side) => angle([0, 0, 0, 1], arc(easeDir[side], rotate(ws[side + 'ForeArm'], S.t[side + 'Hand'])));
+// A wrist twist bends only the ring of vertices between forearm and hand, and the sleeve's cuff
+// caved in. Most of the twist (about the forearm's own axis) moves to the forearm, which turns the
+// whole sleeve with it; the hand ends where it was.
+const TWIST_SHARE = 0.6;
+const qpow = (q, u) => slerp([0, 0, 0, 1], q, u);
+
 // a sampler read at any time (the source clips are linear)
 function reader(sampler, size) {
   assert(sampler.getInterpolation() !== 'CUBICSPLINE', 'cubic clips are not handled');
@@ -192,6 +284,9 @@ for (const clip of src.getRoot().listAnimations()) {
   const tracks = Object.fromEntries(T.names.map(n => [n, new Float32Array(count * 4)]));
   const travel = new Float32Array(count * 3);
   const before = {};
+  const fingerTracks = {};
+  for (const side of ['Left', 'Right']) for (const part of ['Fingers1', 'Fingers2', 'Thumb']) fingerTracks[side + part] = new Float32Array(count * 4);
+  let twistMax = 0;
   for (let k = 0; k < count; k++) {
     const t = k === count - 1 ? length : k / FPS;   // the last key is the clip's own end, so loops still close
     times[k] = t;
@@ -209,6 +304,25 @@ for (const clip of src.getRoot().listAnimations()) {
     }
     const h = hips.read ? hips.read(t) : S.t.Hips;
     travel.set(add(T.t.Hips, mul(sub(h, S.t.Hips), hipScale)), k * 3);
+    for (const side of ['Left', 'Right']) {
+      const fa = side + 'ForeArm', hn = side + 'Hand', a = norm(T.t[hn]);
+      const qf = Array.from(tracks[fa].slice(k * 4, k * 4 + 4)), qh = Array.from(tracks[hn].slice(k * 4, k * 4 + 4));
+      const d = qmul(qh, inv(T.r[hn])), along = dot(d.slice(0, 3), a);
+      const tw = Math.hypot(along, d[3]) > 1e-6 ? norm([...mul(a, along), d[3]]) : [0, 0, 0, 1];
+      const share = qpow(tw[3] < 0 ? tw.map(x => -x) : tw, TWIST_SHARE);
+      let nf = norm(qmul(qf, share)), nh = norm(qmul(inv(share), qh));
+      for (const [name, q] of [[fa, nf], [hn, nh]]) {
+        const prev = k > 0 ? Array.from(tracks[name].slice((k - 1) * 4, k * 4)) : null;
+        tracks[name].set(prev && dot(prev, q) < 0 ? q.map(x => -x) : q, k * 4);
+      }
+      twistMax = Math.max(twistMax, angle([0, 0, 0, 1], tw));
+      const open = smooth(12, 40, reach(ws, side));
+      for (const part of ['Fingers1', 'Fingers2', 'Thumb']) {
+        const deg = CURL[part][0] + (CURL[part][1] - CURL[part][0]) * open, ax = fingers[side].axis[part];
+        const half = deg * Math.PI / 360;
+        fingerTracks[side + part].set([...mul(ax, Math.sin(half)), Math.cos(half)], k * 4);
+      }
+    }
   }
   const anim = dst.createAnimation(clip.getName());
   const input = dst.createAccessor().setType('SCALAR').setArray(times).setBuffer(buffer);
@@ -218,8 +332,23 @@ for (const clip of src.getRoot().listAnimations()) {
   };
   for (const n of T.names) channel(T.node[n], 'rotation', 'VEC4', tracks[n]);
   channel(T.node.Hips, 'translation', 'VEC3', travel);
+  // Fingers change slowly: every other key is enough (the last one kept, so loops close), and a hand
+  // that never changes needs only its first and last. The key times are shared by all six joints.
+  const keep = Array.from({ length: count }, (_, k) => k).filter(k => k % 2 === 0 || k === count - 1);
+  let half = null, two = null;
+  for (const side of ['Left', 'Right']) for (const part of ['Fingers1', 'Fingers2', 'Thumb']) {
+    const arr = fingerTracks[side + part];
+    const still = keep.every(k => angle(Array.from(arr.slice(0, 4)), Array.from(arr.slice(k * 4, k * 4 + 4))) < 0.05);
+    const pick = still ? [0, 0] : keep;
+    const out = new Float32Array(pick.length * 4);
+    pick.forEach((k, i) => out.set(arr.slice(k * 4, k * 4 + 4), i * 4));
+    if (still) two = two || dst.createAccessor().setType('SCALAR').setArray(new Float32Array([0, length])).setBuffer(buffer);
+    else half = half || dst.createAccessor().setType('SCALAR').setArray(new Float32Array(keep.map(k => times[k]))).setBuffer(buffer);
+    const sampler = dst.createAnimationSampler().setInput(still ? two : half).setOutput(dst.createAccessor().setType('VEC4').setArray(out).setBuffer(buffer)).setInterpolation('LINEAR');
+    anim.addSampler(sampler).addChannel(dst.createAnimationChannel().setTargetNode(fingers[side].nodes[part]).setTargetPath('rotation').setSampler(sampler));
+  }
   const seam = Math.max(...T.names.map(n => angle(Array.from(tracks[n].slice(0, 4)), Array.from(tracks[n].slice((count - 1) * 4)))));
-  report.push(`${clip.getName().padEnd(10)} ${length.toFixed(2)} s, ${count} keys, first to last pose ${seam.toFixed(2)} deg`);
+  report.push(`${clip.getName().padEnd(10)} ${length.toFixed(2)} s, ${count} keys, first to last pose ${seam.toFixed(2)} deg, wrist twist up to ${twistMax.toFixed(0)} deg (${Math.round(TWIST_SHARE * 100)}% to the forearm)`);
 }
 
 // lighter mesh data and texture; the face is not repainted, only resized
